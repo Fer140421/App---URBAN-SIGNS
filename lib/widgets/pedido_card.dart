@@ -17,7 +17,7 @@ class PedidoCard extends StatelessWidget {
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
+      'FINALIZADO' || 'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
       'EN_PROCESO' || 'EN_PRODUCCION' => const Color(0xFF42A5F5),
       'ENTREGADO' || 'INSTALADO_ENTREGADO' => const Color(0xFF00E676),
       'CANCELADO' => const Color(0xFFFF5252),
@@ -27,7 +27,7 @@ class PedidoCard extends StatelessWidget {
 
   String _statusLabel(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => 'LISTO PARA COLOCAR',
+      'FINALIZADO' || 'COMPLETADO' || 'LISTO_PARA_ENTREGA' => 'LISTO PARA ENTREGA',
       'EN_PROCESO' || 'EN_PRODUCCION' => 'EN TALLER',
       'ENTREGADO' || 'INSTALADO_ENTREGADO' => 'ENTREGADO / COLOCADO',
       'CANCELADO' => 'CANCELADO',
@@ -189,7 +189,7 @@ class PedidoCard extends StatelessWidget {
                 ),
 
                 // Dirección
-                if (pedido.direccionCliente.isNotEmpty) ...[
+                if (pedido.direccionDestino.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Row(
                     children: [
@@ -197,7 +197,7 @@ class PedidoCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          pedido.direccionCliente,
+                          pedido.direccionDestino,
                           style: const TextStyle(color: Color(0xFFB0BEC5), fontSize: 12.5),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -299,9 +299,9 @@ class PedidoCard extends StatelessWidget {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         icon: const Icon(Icons.camera_alt, size: 16),
-                        label: const Text(
-                          'Registrar Entrega',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                        label: Text(
+                          pedido.requiereInstalacion ? 'Entregar e instalar' : 'Registrar entrega',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                         ),
                       ),
                     ] else if (pedido.entregado) ...[

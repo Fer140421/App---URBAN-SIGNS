@@ -40,9 +40,12 @@ class PedidosController extends ChangeNotifier {
         // Obtenemos todos los pedidos y priorizamos en lista
         try {
           final todos = await _api.getTodosLosPedidos();
+          final listos = await _api.getPedidosListosParaEntrega();
+          final idsListos = listos.map((p) => p.idPedido).toSet();
           _items
             ..clear()
-            ..addAll(todos);
+            ..addAll(listos)
+            ..addAll(todos.where((p) => !idsListos.contains(p.idPedido)));
         } catch (_) {
           // Fallback a los listos para entrega si listPedidos requiere otros permisos
           final listos = await _api.getPedidosListosParaEntrega();
@@ -64,6 +67,21 @@ class PedidosController extends ChangeNotifier {
       if (p.idPedido == idPedido) return p;
     }
     return null;
+  }
+
+  Future<bool> entregaConfirmadaEnServidor(int idPedido) async {
+    try {
+      final remoto = await _api.getDetallePedido(idPedido);
+      if (!remoto.entregado) return false;
+      final index = _items.indexWhere((p) => p.idPedido == idPedido);
+      if (index >= 0) {
+        _items[index] = _items[index].copyWith(estadoPedido: 'ENTREGADO');
+        notifyListeners();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<Map<String, dynamic>> registrarEntrega({
@@ -102,8 +120,6 @@ class PedidosController extends ChangeNotifier {
         saldoPendiente: nuevoSaldo,
         fotoEvidencia: fotoUrl ?? current.fotoEvidencia,
         observacionEntrega: observacion ?? current.observacionEntrega,
-        latitud: latitud ?? current.latitud,
-        longitud: longitud ?? current.longitud,
         fechaEntregaReal: DateTime.now(),
       );
       notifyListeners();

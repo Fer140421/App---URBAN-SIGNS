@@ -110,6 +110,13 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
   }
 
   Future<void> _confirmarEntrega() async {
+    if (_enviando) return;
+    if (!widget.pedido.listoParaEntrega) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solo se pueden entregar pedidos finalizados.')),
+      );
+      return;
+    }
     if (_foto == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -129,12 +136,20 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
         monto = double.tryParse(_montoCtrl.text.trim());
       }
 
+      if (widget.pedido.requiereSaldoParaEntrega &&
+          (monto == null || (widget.pedido.saldoPendiente - monto).abs() > 0.01)) {
+        throw Exception('Este pedido es al contado: cobra el saldo completo antes de confirmar la entrega.');
+      }
+      if (monto != null && (monto <= 0 || monto > widget.pedido.saldoPendiente + 0.01)) {
+        throw Exception('El cobro debe ser mayor a cero y no superar el saldo pendiente.');
+      }
+
       await controller.registrarEntrega(
         idPedido: widget.pedido.idPedido,
         foto: _foto,
-        latitud: _posicion?.latitude ?? widget.pedido.latitud,
-        longitud: _posicion?.longitude ?? widget.pedido.longitud,
-        observacion: _observacionCtrl.text.trim().isNotEmpty ? _observacionCtrl.text.trim() : 'Entrega física completada.',
+        latitud: _posicion?.latitude,
+        longitud: _posicion?.longitude,
+        observacion: _observacionCtrl.text.trim().isNotEmpty ? _observacionCtrl.text.trim() : (widget.pedido.requiereInstalacion ? 'Entrega e instalación completadas.' : 'Entrega física completada.'),
         monto: monto,
         metodoPago: _registrarCobro ? _metodoPago : null,
       );
@@ -150,10 +165,20 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
       }
     } catch (e) {
       if (mounted) {
+        final confirmada = await context.read<PedidosController>()
+            .entregaConfirmadaEnServidor(widget.pedido.idPedido);
+        if (!mounted) return;
+        if (confirmada) {
+          Navigator.pop(context, true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('La entrega ya quedó registrada en el servidor.')),
+          );
+          return;
+        }
         setState(() => _enviando = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error al enviar entrega: $e'),
+            content: Text('No se pudo confirmar la entrega: $e. Actualiza el pedido antes de reintentar.'),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -195,7 +220,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Registrar Entrega / Colocación',
+                        widget.pedido.requiereInstalacion ? 'Registrar entrega e instalación' : 'Registrar entrega',
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -220,9 +245,9 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             const SizedBox(height: 16),
 
             // 1. Evidencia Fotográfica (Cámara / Galería)
-            const Text(
-              '1. FOTOGRAFÍA DE EVIDENCIA (OBLIGATORIA)',
-              style: TextStyle(color: Color(0xFFA0A7A7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+            Text(
+              widget.pedido.requiereInstalacion ? '1. FOTO DE ENTREGA E INSTALACIÓN (OBLIGATORIA)' : '1. FOTO DE ENTREGA (OBLIGATORIA)',
+              style: const TextStyle(color: Color(0xFFA0A7A7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
             ),
             const SizedBox(height: 8),
 
@@ -239,10 +264,10 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                   children: [
                     const Icon(Icons.camera_alt_outlined, size: 48, color: Color(0xFFFFC400)),
                     const SizedBox(height: 10),
-                    const Text(
-                      'Toma una fotografía del letrero instalado o entregado',
+                    Text(
+                      widget.pedido.requiereInstalacion ? 'Toma una foto del trabajo instalado.' : 'Toma una foto del pedido entregado.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFFD2D7D7), fontSize: 13),
+                      style: const TextStyle(color: Color(0xFFD2D7D7), fontSize: 13),
                     ),
                     const SizedBox(height: 14),
                     Row(
@@ -351,7 +376,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
             const SizedBox(height: 16),
 
-            // 3. Cobro de Saldo Pendiente (Opcional)
+            // 3. Cobro del saldo según el acuerdo del pedido
             if (widget.pedido.tieneSaldoPendiente) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -370,17 +395,21 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                           value: _registrarCobro,
                           activeColor: const Color(0xFFFFC400),
                           checkColor: Colors.black,
-                          onChanged: (val) => setState(() => _registrarCobro = val ?? false),
+                          onChanged: widget.pedido.requiereSaldoParaEntrega
+                              ? null : (val) => setState(() => _registrarCobro = val ?? false),
                         ),
                         Expanded(
                           child: GestureDetector(
-                            onTap: () => setState(() => _registrarCobro = !_registrarCobro),
+                            onTap: widget.pedido.requiereSaldoParaEntrega
+                                ? null : () => setState(() => _registrarCobro = !_registrarCobro),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Cobrar saldo pendiente al cliente',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                Text(
+                                  widget.pedido.requiereSaldoParaEntrega
+                                      ? 'Cobro obligatorio antes de entregar (contado)'
+                                      : 'Cobrar saldo pendiente al cliente (opcional)',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                                 ),
                                 Text(
                                   'Monto adeudado: ${currency.format(widget.pedido.saldoPendiente)}',

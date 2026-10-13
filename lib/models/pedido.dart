@@ -6,12 +6,18 @@ class Pedido {
     required this.nombreCliente,
     this.telefonoCliente = '',
     this.direccionCliente = '',
+    this.direccionDestino = '',
+    this.requiereInstalacion = false,
     this.fechaPedido,
     this.estadoPedido = 'PENDIENTE',
     this.estadoPago = 'SIN_PAGAR',
     this.total = 0.0,
     this.anticipo = 0.0,
     this.saldoPendiente = 0.0,
+    this.modalidadPago = 'CONTADO',
+    this.numeroCuotas,
+    this.primerVencimiento,
+    this.vencimientoCredito,
     this.descripcionTrabajos = const [],
     this.latitud,
     this.longitud,
@@ -27,12 +33,18 @@ class Pedido {
   final String nombreCliente;
   final String telefonoCliente;
   final String direccionCliente;
+  final String direccionDestino;
+  final bool requiereInstalacion;
   final DateTime? fechaPedido;
   final String estadoPedido;
   final String estadoPago;
   final double total;
   final double anticipo;
   final double saldoPendiente;
+  final String modalidadPago;
+  final int? numeroCuotas;
+  final DateTime? primerVencimiento;
+  final DateTime? vencimientoCredito;
   final List<String> descripcionTrabajos;
   final double? latitud;
   final double? longitud;
@@ -41,9 +53,7 @@ class Pedido {
   final DateTime? fechaEntregaReal;
   final String? entregadoPor;
 
-  bool get listoParaEntrega =>
-      estadoPedido.toUpperCase() == 'COMPLETADO' ||
-      estadoPedido.toUpperCase() == 'LISTO_PARA_ENTREGA';
+  bool get listoParaEntrega => estadoPedido.toUpperCase() == 'FINALIZADO';
 
   bool get entregado =>
       estadoPedido.toUpperCase() == 'ENTREGADO' ||
@@ -54,6 +64,7 @@ class Pedido {
       estadoPedido.toUpperCase() == 'EN_PRODUCCION';
 
   bool get tieneSaldoPendiente => saldoPendiente > 0.01;
+  bool get requiereSaldoParaEntrega => modalidadPago == 'CONTADO' && tieneSaldoPendiente;
 
   bool get tieneUbicacion => latitud != null && longitud != null;
 
@@ -64,12 +75,18 @@ class Pedido {
     String? nombreCliente,
     String? telefonoCliente,
     String? direccionCliente,
+    String? direccionDestino,
+    bool? requiereInstalacion,
     DateTime? fechaPedido,
     String? estadoPedido,
     String? estadoPago,
     double? total,
     double? anticipo,
     double? saldoPendiente,
+    String? modalidadPago,
+    int? numeroCuotas,
+    DateTime? primerVencimiento,
+    DateTime? vencimientoCredito,
     List<String>? descripcionTrabajos,
     double? latitud,
     double? longitud,
@@ -85,12 +102,18 @@ class Pedido {
       nombreCliente: nombreCliente ?? this.nombreCliente,
       telefonoCliente: telefonoCliente ?? this.telefonoCliente,
       direccionCliente: direccionCliente ?? this.direccionCliente,
+      direccionDestino: direccionDestino ?? this.direccionDestino,
+      requiereInstalacion: requiereInstalacion ?? this.requiereInstalacion,
       fechaPedido: fechaPedido ?? this.fechaPedido,
       estadoPedido: estadoPedido ?? this.estadoPedido,
       estadoPago: estadoPago ?? this.estadoPago,
       total: total ?? this.total,
       anticipo: anticipo ?? this.anticipo,
       saldoPendiente: saldoPendiente ?? this.saldoPendiente,
+      modalidadPago: modalidadPago ?? this.modalidadPago,
+      numeroCuotas: numeroCuotas ?? this.numeroCuotas,
+      primerVencimiento: primerVencimiento ?? this.primerVencimiento,
+      vencimientoCredito: vencimientoCredito ?? this.vencimientoCredito,
       descripcionTrabajos: descripcionTrabajos ?? this.descripcionTrabajos,
       latitud: latitud ?? this.latitud,
       longitud: longitud ?? this.longitud,
@@ -170,12 +193,10 @@ class Pedido {
     }
 
     // Normalizar coordenadas
-    double? lat = (map['latitud'] as num?)?.toDouble() ??
-        (map['latitudEntrega'] as num?)?.toDouble() ??
-        (map['latitud_entrega'] as num?)?.toDouble();
-    double? lng = (map['longitud'] as num?)?.toDouble() ??
-        (map['longitudEntrega'] as num?)?.toDouble() ??
-        (map['longitud_entrega'] as num?)?.toDouble();
+    double? lat = (map['latitudDestino'] as num?)?.toDouble() ??
+        (map['latitud_destino'] as num?)?.toDouble();
+    double? lng = (map['longitudDestino'] as num?)?.toDouble() ??
+        (map['longitud_destino'] as num?)?.toDouble();
 
     // Fechas
     DateTime? fPedido;
@@ -197,6 +218,8 @@ class Pedido {
       nombreCliente: cliente.isEmpty ? 'Cliente #$id' : cliente,
       telefonoCliente: telefono,
       direccionCliente: direccion,
+      direccionDestino: map['direccionDestino']?.toString() ?? map['direccion_destino']?.toString() ?? '',
+      requiereInstalacion: map['requiereInstalacion'] == true,
       fechaPedido: fPedido,
       estadoPedido: (map['estadoPedido'] ?? map['estado_pedido'] ?? 'PENDIENTE').toString(),
       estadoPago: (map['estadoPago'] ?? map['estado_pago'] ?? 'SIN_PAGAR').toString(),
@@ -205,6 +228,10 @@ class Pedido {
       saldoPendiente: (map['saldoPendiente'] as num?)?.toDouble() ??
           (map['saldo_pendiente'] as num?)?.toDouble() ??
           0.0,
+      modalidadPago: (map['modalidadPago'] ?? 'CONTADO').toString(),
+      numeroCuotas: (map['numeroCuotas'] as num?)?.toInt(),
+      primerVencimiento: DateTime.tryParse(map['primerVencimiento']?.toString() ?? ''),
+      vencimientoCredito: DateTime.tryParse(map['vencimientoCredito']?.toString() ?? ''),
       descripcionTrabajos: trabajos,
       latitud: lat,
       longitud: lng,

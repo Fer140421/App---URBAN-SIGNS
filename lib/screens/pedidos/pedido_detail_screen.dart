@@ -17,7 +17,7 @@ class PedidoDetailScreen extends StatelessWidget {
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
+      'FINALIZADO' || 'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
       'EN_PROCESO' || 'EN_PRODUCCION' => const Color(0xFF42A5F5),
       'ENTREGADO' || 'INSTALADO_ENTREGADO' => const Color(0xFF00E676),
       'CANCELADO' => const Color(0xFFFF5252),
@@ -27,7 +27,7 @@ class PedidoDetailScreen extends StatelessWidget {
 
   String _statusLabel(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => 'LISTO PARA COLOCAR',
+      'FINALIZADO' || 'COMPLETADO' || 'LISTO_PARA_ENTREGA' => 'LISTO PARA ENTREGA',
       'EN_PROCESO' || 'EN_PRODUCCION' => 'EN TALLER',
       'ENTREGADO' || 'INSTALADO_ENTREGADO' => 'ENTREGADO / COLOCADO',
       'CANCELADO' => 'CANCELADO',
@@ -51,9 +51,20 @@ class PedidoDetailScreen extends StatelessWidget {
     if (await canLaunchUrl(url)) await launchUrl(url);
   }
 
-  Future<void> _abrirNavegacion(double lat, double lng) async {
-    final url = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
-    if (await canLaunchUrl(url)) await launchUrl(url, mode: LaunchMode.externalApplication);
+  Future<void> _abrirNavegacion(BuildContext context, Pedido pedido) async {
+    final destino = pedido.tieneUbicacion
+        ? '${pedido.latitud},${pedido.longitud}'
+        : pedido.direccionDestino.trim();
+    if (destino.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Este pedido no tiene un destino confirmado. Consulta con Oficina.')),
+      );
+      return;
+    }
+    final url = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': destino});
+    if (!await launchUrl(url, mode: LaunchMode.externalApplication) && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir Maps.')));
+    }
   }
 
   @override
@@ -100,7 +111,7 @@ class PedidoDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      bottomNavigationBar: !pedido.entregado
+      bottomNavigationBar: pedido.listoParaEntrega
           ? Container(
               padding: const EdgeInsets.all(16),
               decoration: const BoxDecoration(
@@ -118,9 +129,9 @@ class PedidoDetailScreen extends StatelessWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     icon: const Icon(Icons.camera_alt, size: 20),
-                    label: const Text(
-                      'REGISTRAR ENTREGA Y COLOCACIÓN',
-                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                    label: Text(
+                      pedido.requiereInstalacion ? 'REGISTRAR ENTREGA E INSTALACIÓN' : 'REGISTRAR ENTREGA',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
                     ),
                   ),
                 ),
@@ -314,6 +325,13 @@ class PedidoDetailScreen extends StatelessWidget {
             children: [
               _RowItem(label: 'Total Pedido:', value: currency.format(pedido.total)),
               _RowItem(label: 'Anticipo Pagado:', value: currency.format(pedido.anticipo)),
+              _RowItem(label: 'Modalidad:', value: pedido.modalidadPago),
+              if (pedido.numeroCuotas != null)
+                _RowItem(label: 'Cuotas:', value: '${pedido.numeroCuotas}'),
+              if (pedido.primerVencimiento != null)
+                _RowItem(label: 'Primer vencimiento:', value: DateFormat('dd/MM/yyyy').format(pedido.primerVencimiento!)),
+              if (pedido.vencimientoCredito != null)
+                _RowItem(label: 'Vencimiento crédito:', value: DateFormat('dd/MM/yyyy').format(pedido.vencimientoCredito!)),
               _RowItem(
                 label: 'Saldo Pendiente:',
                 value: pedido.tieneSaldoPendiente ? currency.format(pedido.saldoPendiente) : '✓ PAGADO TOTAL',
@@ -324,11 +342,14 @@ class PedidoDetailScreen extends StatelessWidget {
           const SizedBox(height: 14),
 
           // 6. Mapa de Ubicación
-          if (point != null) ...[
+          if (point != null || pedido.direccionDestino.trim().isNotEmpty) ...[
             _CardContainer(
-              title: 'Ubicación para Montaje',
+              title: pedido.requiereInstalacion ? 'Destino de instalación' : 'Destino de entrega',
               icon: Icons.map_outlined,
               children: [
+                if (pedido.direccionDestino.trim().isNotEmpty)
+                  Text(pedido.direccionDestino, style: const TextStyle(color: Colors.white)),
+                if (point != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
@@ -358,7 +379,7 @@ class PedidoDetailScreen extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: () => _abrirNavegacion(point.latitude, point.longitude),
+                    onPressed: () => _abrirNavegacion(context, pedido),
                     icon: const Icon(Icons.navigation_outlined, size: 16),
                     label: const Text('Cómo llegar (Abrir en Google Maps)'),
                     style: OutlinedButton.styleFrom(
@@ -368,6 +389,12 @@ class PedidoDetailScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ] else ...[
+            const _CardContainer(
+              title: 'Destino sin confirmar',
+              icon: Icons.location_off_outlined,
+              children: [Text('Consulta con Oficina antes de salir. La dirección del cliente no confirma el destino.', style: TextStyle(color: Colors.white70))],
             ),
           ],
         ],

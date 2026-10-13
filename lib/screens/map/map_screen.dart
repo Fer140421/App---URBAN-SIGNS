@@ -23,7 +23,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
+      'FINALIZADO' || 'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
       'EN_PROCESO' || 'EN_PRODUCCION' => const Color(0xFF42A5F5),
       'ENTREGADO' || 'INSTALADO_ENTREGADO' => const Color(0xFF00E676),
       _ => const Color(0xFFB0BEC5),
@@ -189,7 +189,7 @@ class _MapScreenState extends State<MapScreen> {
               pedido.nombreCliente,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
             ),
-            if (pedido.direccionCliente.isNotEmpty) ...[
+            if (pedido.direccionDestino.isNotEmpty) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -197,7 +197,7 @@ class _MapScreenState extends State<MapScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      pedido.direccionCliente,
+                      pedido.direccionDestino,
                       style: const TextStyle(color: Color(0xFFB0BEC5), fontSize: 13),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -222,7 +222,10 @@ class _MapScreenState extends State<MapScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () async {
-                      final url = Uri.parse('https://www.google.com/maps/search/?api=1&query=${pedido.latitud},${pedido.longitud}');
+                      final url = Uri.https('www.google.com', '/maps/search/', {
+                        'api': '1',
+                        'query': '${pedido.latitud},${pedido.longitud}',
+                      });
                       if (await canLaunchUrl(url)) await launchUrl(url, mode: LaunchMode.externalApplication);
                     },
                     style: OutlinedButton.styleFrom(
