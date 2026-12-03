@@ -84,8 +84,8 @@ class PedidoDetailScreen extends StatelessWidget {
     }
 
     final statusColor = _statusColor(pedido.estadoPedido);
-    final point = (pedido.latitud != null && pedido.longitud != null)
-        ? LatLng(pedido.latitud!, pedido.longitud!)
+    final point = (pedido.latitudDestino != null && pedido.longitudDestino != null)
+        ? LatLng(pedido.latitudDestino!, pedido.longitudDestino!)
         : null;
 
     return Scaffold(
@@ -100,7 +100,7 @@ class PedidoDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      bottomNavigationBar: !pedido.entregado
+      bottomNavigationBar: pedido.listoParaEntrega
           ? Container(
               padding: const EdgeInsets.all(16),
               decoration: const BoxDecoration(
@@ -324,11 +324,16 @@ class PedidoDetailScreen extends StatelessWidget {
           const SizedBox(height: 14),
 
           // 6. Mapa de Ubicación
-          if (point != null) ...[
+          if ((pedido.listoParaEntrega || pedido.entregado) && (point != null || pedido.direccionDestino.isNotEmpty)) ...[
             _CardContainer(
               title: 'Ubicación para Montaje',
               icon: Icons.map_outlined,
               children: [
+                if (pedido.direccionDestino.isNotEmpty)
+                  Text(pedido.direccionDestino, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                if (point == null)
+                  const Text('El destino tiene dirección, pero aún no tiene coordenadas para mostrar en el mapa.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                if (point != null) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
@@ -367,6 +372,7 @@ class PedidoDetailScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                ],
               ],
             ),
           ],

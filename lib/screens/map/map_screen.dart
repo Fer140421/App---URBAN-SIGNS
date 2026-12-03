@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../controllers/pedidos_controller.dart';
 import '../../core/utils/app_constants.dart';
 import '../../models/pedido.dart';
+import '../../services/location_service.dart';
 import '../pedidos/registrar_entrega_sheet.dart';
 
 class MapScreen extends StatefulWidget {
@@ -19,7 +23,64 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   final _mapController = MapController();
-  String _filtro = 'TODOS'; // 'TODOS', 'LISTOS', 'ENTREGADOS'
+  String _filtro = 'LISTOS'; // 'LISTOS', 'ENTREGADOS', 'TODOS'
+  Position? _currentPosition;
+  StreamSubscription<Position>? _positionSubscription;
+  bool _obtainingLocation = false;
+  bool _mapReady = false;
+  String? _locationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentLocation();
+  }
+
+  @override
+  void dispose() {
+    _positionSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadCurrentLocation() async {
+    if (_obtainingLocation) return;
+    setState(() {
+      _obtainingLocation = true;
+      _locationError = null;
+    });
+    try {
+      final locationService = context.read<LocationService>();
+      final position = await locationService.currentPosition();
+      if (!mounted) return;
+      setState(() => _currentPosition = position);
+      _centerOnCurrentPosition();
+
+      final stream = await locationService.positionStream();
+      if (!mounted) return;
+      await _positionSubscription?.cancel();
+      if (!mounted) return;
+      _positionSubscription = stream.listen(
+        (nextPosition) {
+          if (mounted) setState(() => _currentPosition = nextPosition);
+        },
+        onError: (Object error) {
+          if (mounted) setState(() => _locationError = error.toString());
+        },
+      );
+    } catch (error) {
+      if (mounted) setState(() => _locationError = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _obtainingLocation = false);
+    }
+  }
+
+  void _centerOnCurrentPosition() {
+    if (!_mapReady || _currentPosition == null) return;
+    _mapController.move(
+      LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+      15,
+    );
+  }
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
@@ -35,10 +96,10 @@ class _MapScreenState extends State<MapScreen> {
     final controller = context.watch<PedidosController>();
 
     final pedidosConCoordenadas = controller.items.where((p) {
-      if (p.latitud == null || p.longitud == null) return false;
+      if (p.latitudDestino == null || p.longitudDestino == null) return false;
       if (_filtro == 'LISTOS') return p.listoParaEntrega;
       if (_filtro == 'ENTREGADOS') return p.entregado;
-      return true;
+      return p.listoParaEntrega || p.entregado;
     }).toList();
 
     return Scaffold(
@@ -50,7 +111,7 @@ class _MapScreenState extends State<MapScreen> {
             initialValue: _filtro,
             onSelected: (val) => setState(() => _filtro = val),
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'TODOS', child: Text('Ver Todos los Puntos')),
+              PopupMenuItem(value: 'TODOS', child: Text('Ver Listos y Entregados')),
               PopupMenuItem(value: 'LISTOS', child: Text('Solo Listos para Colocar')),
               PopupMenuItem(value: 'ENTREGADOS', child: Text('Solo Ya Entregados')),
             ],
@@ -67,9 +128,13 @@ class _MapScreenState extends State<MapScreen> {
         children: [
           FlutterMap(
             mapController: _mapController,
-            options: const MapOptions(
+            options: MapOptions(
               initialCenter: LatLng(AppConstants.defaultLatitude, AppConstants.defaultLongitude),
               initialZoom: 14,
+              onMapReady: () {
+                _mapReady = true;
+                _centerOnCurrentPosition();
+              },
             ),
             children: [
               TileLayer(
@@ -80,7 +145,7 @@ class _MapScreenState extends State<MapScreen> {
                 markers: pedidosConCoordenadas.map((pedido) {
                   final color = _statusColor(pedido.estadoPedido);
                   return Marker(
-                    point: LatLng(pedido.latitud!, pedido.longitud!),
+                    point: LatLng(pedido.latitudDestino!, pedido.longitudDestino!),
                     width: 50,
                     height: 50,
                     child: GestureDetector(
@@ -104,6 +169,25 @@ class _MapScreenState extends State<MapScreen> {
                   );
                 }).toList(),
               ),
+              if (_currentPosition != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
+                      width: 32,
+                      height: 32,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2196F3),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 6)],
+                        ),
+                        child: const Icon(Icons.my_location, color: Colors.white, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
 
@@ -133,6 +217,36 @@ class _MapScreenState extends State<MapScreen> {
                   ],
                 ),
               ),
+            ),
+          ),
+
+          if (_locationError != null)
+            Positioned(
+              left: 16,
+              right: 76,
+              bottom: 24,
+              child: Card(
+                color: const Color(0xFF181C1D).withValues(alpha: 0.95),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(_locationError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                ),
+              ),
+            ),
+          Positioned(
+            right: 16,
+            bottom: 24,
+            child: FloatingActionButton.small(
+              heroTag: 'center_on_current_location',
+              onPressed: _obtainingLocation
+                  ? null
+                  : _currentPosition == null || _locationError != null
+                      ? _loadCurrentLocation
+                      : _centerOnCurrentPosition,
+              tooltip: _locationError ?? 'Mostrar mi ubicacion',
+              child: _obtainingLocation
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(_locationError == null ? Icons.my_location : Icons.location_disabled),
             ),
           ),
         ],
@@ -189,7 +303,7 @@ class _MapScreenState extends State<MapScreen> {
               pedido.nombreCliente,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16),
             ),
-            if (pedido.direccionCliente.isNotEmpty) ...[
+            if (pedido.direccionDestino.isNotEmpty || pedido.direccionCliente.isNotEmpty) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -197,7 +311,7 @@ class _MapScreenState extends State<MapScreen> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      pedido.direccionCliente,
+                      pedido.direccionDestino.isNotEmpty ? pedido.direccionDestino : pedido.direccionCliente,
                       style: const TextStyle(color: Color(0xFFB0BEC5), fontSize: 13),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -222,7 +336,7 @@ class _MapScreenState extends State<MapScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () async {
-                      final url = Uri.parse('https://www.google.com/maps/search/?api=1&query=${pedido.latitud},${pedido.longitud}');
+                      final url = Uri.parse('https://www.google.com/maps/search/?api=1&query=${pedido.latitudDestino},${pedido.longitudDestino}');
                       if (await canLaunchUrl(url)) await launchUrl(url, mode: LaunchMode.externalApplication);
                     },
                     style: OutlinedButton.styleFrom(

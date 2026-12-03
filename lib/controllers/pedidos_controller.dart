@@ -102,8 +102,8 @@ class PedidosController extends ChangeNotifier {
         saldoPendiente: nuevoSaldo,
         fotoEvidencia: fotoUrl ?? current.fotoEvidencia,
         observacionEntrega: observacion ?? current.observacionEntrega,
-        latitud: latitud ?? current.latitud,
-        longitud: longitud ?? current.longitud,
+        latitudEntrega: latitud ?? current.latitudEntrega,
+        longitudEntrega: longitud ?? current.longitudEntrega,
         fechaEntregaReal: DateTime.now(),
       );
       notifyListeners();

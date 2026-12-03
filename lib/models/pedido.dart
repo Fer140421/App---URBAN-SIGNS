@@ -6,6 +6,7 @@ class Pedido {
     required this.nombreCliente,
     this.telefonoCliente = '',
     this.direccionCliente = '',
+    this.direccionDestino = '',
     this.fechaPedido,
     this.estadoPedido = 'PENDIENTE',
     this.estadoPago = 'SIN_PAGAR',
@@ -13,13 +14,18 @@ class Pedido {
     this.anticipo = 0.0,
     this.saldoPendiente = 0.0,
     this.descripcionTrabajos = const [],
-    this.latitud,
-    this.longitud,
+    double? latitud,
+    double? longitud,
+    double? latitudDestino,
+    double? longitudDestino,
+    this.latitudEntrega,
+    this.longitudEntrega,
     this.fotoEvidencia,
     this.observacionEntrega,
     this.fechaEntregaReal,
     this.entregadoPor,
-  });
+  })  : latitudDestino = latitudDestino ?? latitud,
+        longitudDestino = longitudDestino ?? longitud;
 
   final int idPedido;
   final int? idCotizacion;
@@ -27,6 +33,7 @@ class Pedido {
   final String nombreCliente;
   final String telefonoCliente;
   final String direccionCliente;
+  final String direccionDestino;
   final DateTime? fechaPedido;
   final String estadoPedido;
   final String estadoPago;
@@ -34,8 +41,10 @@ class Pedido {
   final double anticipo;
   final double saldoPendiente;
   final List<String> descripcionTrabajos;
-  final double? latitud;
-  final double? longitud;
+  final double? latitudDestino;
+  final double? longitudDestino;
+  final double? latitudEntrega;
+  final double? longitudEntrega;
   final String? fotoEvidencia;
   final String? observacionEntrega;
   final DateTime? fechaEntregaReal;
@@ -55,7 +64,11 @@ class Pedido {
 
   bool get tieneSaldoPendiente => saldoPendiente > 0.01;
 
-  bool get tieneUbicacion => latitud != null && longitud != null;
+  bool get tieneUbicacion => latitudDestino != null && longitudDestino != null;
+
+  // Alias para compatibilidad con pantallas anteriores: representan el destino.
+  double? get latitud => latitudDestino;
+  double? get longitud => longitudDestino;
 
   Pedido copyWith({
     int? idPedido,
@@ -64,6 +77,7 @@ class Pedido {
     String? nombreCliente,
     String? telefonoCliente,
     String? direccionCliente,
+    String? direccionDestino,
     DateTime? fechaPedido,
     String? estadoPedido,
     String? estadoPago,
@@ -73,6 +87,10 @@ class Pedido {
     List<String>? descripcionTrabajos,
     double? latitud,
     double? longitud,
+    double? latitudDestino,
+    double? longitudDestino,
+    double? latitudEntrega,
+    double? longitudEntrega,
     String? fotoEvidencia,
     String? observacionEntrega,
     DateTime? fechaEntregaReal,
@@ -85,6 +103,7 @@ class Pedido {
       nombreCliente: nombreCliente ?? this.nombreCliente,
       telefonoCliente: telefonoCliente ?? this.telefonoCliente,
       direccionCliente: direccionCliente ?? this.direccionCliente,
+      direccionDestino: direccionDestino ?? this.direccionDestino,
       fechaPedido: fechaPedido ?? this.fechaPedido,
       estadoPedido: estadoPedido ?? this.estadoPedido,
       estadoPago: estadoPago ?? this.estadoPago,
@@ -92,8 +111,10 @@ class Pedido {
       anticipo: anticipo ?? this.anticipo,
       saldoPendiente: saldoPendiente ?? this.saldoPendiente,
       descripcionTrabajos: descripcionTrabajos ?? this.descripcionTrabajos,
-      latitud: latitud ?? this.latitud,
-      longitud: longitud ?? this.longitud,
+      latitudDestino: latitudDestino ?? latitud ?? this.latitudDestino,
+      longitudDestino: longitudDestino ?? longitud ?? this.longitudDestino,
+      latitudEntrega: latitudEntrega ?? this.latitudEntrega,
+      longitudEntrega: longitudEntrega ?? this.longitudEntrega,
       fotoEvidencia: fotoEvidencia ?? this.fotoEvidencia,
       observacionEntrega: observacionEntrega ?? this.observacionEntrega,
       fechaEntregaReal: fechaEntregaReal ?? this.fechaEntregaReal,
@@ -169,13 +190,15 @@ class Pedido {
       }
     }
 
-    // Normalizar coordenadas
-    double? lat = (map['latitud'] as num?)?.toDouble() ??
-        (map['latitudEntrega'] as num?)?.toDouble() ??
-        (map['latitud_entrega'] as num?)?.toDouble();
-    double? lng = (map['longitud'] as num?)?.toDouble() ??
-        (map['longitudEntrega'] as num?)?.toDouble() ??
-        (map['longitud_entrega'] as num?)?.toDouble();
+    double? asDouble(Object? value) => value is num
+        ? value.toDouble()
+        : double.tryParse(value?.toString() ?? '');
+
+    // El destino y la ubicación real de entrega son datos distintos.
+    final latitudDestino = asDouble(map['latitudDestino'] ?? map['latitud_destino'] ?? map['latitud']);
+    final longitudDestino = asDouble(map['longitudDestino'] ?? map['longitud_destino'] ?? map['longitud']);
+    final latitudEntrega = asDouble(map['latitudEntrega'] ?? map['latitud_entrega']);
+    final longitudEntrega = asDouble(map['longitudEntrega'] ?? map['longitud_entrega']);
 
     // Fechas
     DateTime? fPedido;
@@ -197,6 +220,7 @@ class Pedido {
       nombreCliente: cliente.isEmpty ? 'Cliente #$id' : cliente,
       telefonoCliente: telefono,
       direccionCliente: direccion,
+      direccionDestino: map['direccionDestino']?.toString() ?? map['direccion_destino']?.toString() ?? '',
       fechaPedido: fPedido,
       estadoPedido: (map['estadoPedido'] ?? map['estado_pedido'] ?? 'PENDIENTE').toString(),
       estadoPago: (map['estadoPago'] ?? map['estado_pago'] ?? 'SIN_PAGAR').toString(),
@@ -206,8 +230,10 @@ class Pedido {
           (map['saldo_pendiente'] as num?)?.toDouble() ??
           0.0,
       descripcionTrabajos: trabajos,
-      latitud: lat,
-      longitud: lng,
+      latitudDestino: latitudDestino,
+      longitudDestino: longitudDestino,
+      latitudEntrega: latitudEntrega,
+      longitudEntrega: longitudEntrega,
       fotoEvidencia: map['fotoEvidencia']?.toString() ?? map['foto_evidencia']?.toString(),
       observacionEntrega: map['observacionEntrega']?.toString() ?? map['observacion_entrega']?.toString(),
       fechaEntregaReal: fEntregaReal,

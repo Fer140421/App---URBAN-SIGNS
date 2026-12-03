@@ -132,8 +132,8 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
       await controller.registrarEntrega(
         idPedido: widget.pedido.idPedido,
         foto: _foto,
-        latitud: _posicion?.latitude ?? widget.pedido.latitud,
-        longitud: _posicion?.longitude ?? widget.pedido.longitud,
+        latitud: _posicion?.latitude,
+        longitud: _posicion?.longitude,
         observacion: _observacionCtrl.text.trim().isNotEmpty ? _observacionCtrl.text.trim() : 'Entrega física completada.',
         monto: monto,
         metodoPago: _registrarCobro ? _metodoPago : null,
