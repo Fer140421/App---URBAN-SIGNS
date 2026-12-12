@@ -438,27 +438,11 @@ class _BrandHeader extends StatelessWidget {
   const _BrandHeader();
   @override
   Widget build(BuildContext context) => Column(children: [
-        Transform.rotate(
-          angle: -0.72,
-          child: Container(
-            width: 82,
-            height: 82,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF2E3E4E), Color(0xFF101416)],
-              ),
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: const [
-                BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 8)),
-              ],
-            ),
-            child: Transform.rotate(
-              angle: 0.72,
-              child: const Icon(Icons.print_outlined, color: Color(0xFFFFC400), size: 42),
-            ),
-          ),
+        Image.asset(
+          'assets/images/logo_urban_signs.png',
+          width: 110,
+          height: 110,
+          semanticLabel: 'Logo de Urban Signs',
         ),
         const SizedBox(height: 16),
         const Text(
