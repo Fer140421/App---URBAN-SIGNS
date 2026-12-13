@@ -1,22 +1,31 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import '../core/config/app_config.dart';
 import '../models/pedido.dart';
+import 'api_exception.dart';
 import 'preferences_service.dart';
 
 class ApiService {
-  ApiService({
-    required this.config,
-    required this.preferences,
-  });
+  ApiService({required this.config, required this.preferences});
+
+  /// El backend en Render (plan gratuito) puede tardar ~1 minuto en despertar.
+  static const _timeoutNormal = Duration(seconds: 60);
+  static const _timeoutSubida = Duration(seconds: 120);
 
   AppConfig config;
   final PreferencesService preferences;
   String? _token;
+  String? _refreshToken;
   String? _currentUser;
   List<String> _currentRoles = [];
+  Future<bool>? _renovacionEnCurso;
+
+  /// Se llama cuando la sesión venció y no se pudo renovar.
+  void Function()? onSessionExpired;
 
   String get baseUrl => config.baseUrl;
   String? get token => _token;
@@ -26,6 +35,7 @@ class ApiService {
 
   Future<void> init() async {
     _token = await preferences.getAuthToken();
+    _refreshToken = await preferences.getRefreshToken();
     _currentUser = await preferences.getUserEmail();
     _currentRoles = await preferences.getUserRoles() ?? [];
   }
@@ -44,6 +54,87 @@ class ApiService {
       headers['Authorization'] = 'Bearer $_token';
     }
     return headers;
+  }
+
+  /// Ejecuta la petición y convierte los fallos de red en [ApiException].
+  Future<http.Response> _send(
+    Future<http.Response> Function() request, {
+    Duration timeout = _timeoutNormal,
+  }) async {
+    try {
+      return await request().timeout(timeout);
+    } catch (e) {
+      throw ApiException.desdeExcepcion(e);
+    }
+  }
+
+  /// Petición autenticada: si el token de acceso venció (15 min), lo renueva
+  /// una vez con el refresh token y reintenta. Si no se puede, cierra la sesión.
+  Future<http.Response> _authed(
+    Future<http.Response> Function() request, {
+    Duration timeout = _timeoutNormal,
+  }) async {
+    var response = await _send(request, timeout: timeout);
+    if (response.statusCode == 401 && await _renovarSesion()) {
+      response = await _send(request, timeout: timeout);
+    }
+    if (response.statusCode == 401) {
+      await logout();
+      onSessionExpired?.call();
+      throw const ApiException(
+        ApiErrorType.sesionExpirada,
+        ApiException.mensajeSesionExpirada,
+      );
+    }
+    return response;
+  }
+
+  Future<bool> _renovarSesion() {
+    return _renovacionEnCurso ??= _hacerRenovacion().whenComplete(
+      () => _renovacionEnCurso = null,
+    );
+  }
+
+  Future<bool> _hacerRenovacion() async {
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+
+    final response = await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/users/refresh'),
+        headers: {
+          'Accept': 'application/json',
+          'Cookie': 'refresh-token=$refresh',
+        },
+      ),
+    );
+    if (response.statusCode != 200) return false;
+
+    final nuevoAcceso = _leerCookie(response, 'jwt-token');
+    if (nuevoAcceso == null) return false;
+    await _guardarTokens(
+      acceso: nuevoAcceso,
+      refresh: _leerCookie(response, 'refresh-token'),
+    );
+    return true;
+  }
+
+  static String? _leerCookie(http.Response response, String nombre) {
+    final raw = response.headers['set-cookie'];
+    if (raw == null) return null;
+    final match = RegExp(
+      '(?:^|[\\s,;])${RegExp.escape(nombre)}=([^;,\\s]+)',
+    ).firstMatch(raw);
+    return match?.group(1);
+  }
+
+  Future<void> _guardarTokens({required String acceso, String? refresh}) async {
+    _token = acceso;
+    await preferences.setAuthToken(acceso);
+    if (refresh != null && refresh.isNotEmpty) {
+      _refreshToken = refresh;
+      await preferences.setRefreshToken(refresh);
+    }
   }
 
   Future<Map<String, dynamic>> login({
@@ -65,60 +156,91 @@ class ApiService {
       };
     }
 
-    final url = Uri.parse('$baseUrl/v1/user/login');
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({
-        'userAcces': userAcces.trim(),
-        'passwordAcces': passwordAcces,
-      }),
+    final response = await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/v1/user/login'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'userAcces': userAcces.trim(),
+          'passwordAcces': passwordAcces,
+        }),
+      ),
     );
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      
-      // Extraer token
-      String? receivedToken = data['token']?.toString();
-      
-      // Fallback: Si no viene en el body, intentar extraer de cabecera Set-Cookie o Authorization
-      if (receivedToken == null || receivedToken.isEmpty) {
-        final authHeader = response.headers['authorization'];
-        if (authHeader != null && authHeader.startsWith('Bearer ')) {
-          receivedToken = authHeader.substring(7);
-        } else {
-          final rawCookie = response.headers['set-cookie'];
-          if (rawCookie != null && rawCookie.contains('jwt-token=')) {
-            final match = RegExp(r'jwt-token=([^;]+)').firstMatch(rawCookie);
-            if (match != null) receivedToken = match.group(1);
-          }
-        }
-      }
+    if (response.statusCode != 200) throw _errorDeLogin(response);
 
-      _token = receivedToken ?? 'authenticated-session';
-      _currentUser = data['usuario']?.toString() ?? userAcces;
-      if (data['roles'] is List) {
-        _currentRoles = (data['roles'] as List).map((e) => e.toString()).toList();
-      }
-
-      await preferences.setAuthToken(_token!);
-      await preferences.setUserEmail(_currentUser!);
-      await preferences.setUserRoles(_currentRoles);
-
-      return data;
-    } else {
-      try {
-        final error = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        throw Exception(error['message'] ?? 'Credenciales incorrectas');
-      } catch (e) {
-        if (e is Exception && !e.toString().contains('FormatException')) rethrow;
-        throw Exception('Error al conectar con el servidor (HTTP ${response.statusCode})');
-      }
+    final data = ApiException.jsonDe(response) ?? <String, dynamic>{};
+    final bodyToken = data['token']?.toString();
+    final accessToken = (bodyToken != null && bodyToken.isNotEmpty)
+        ? bodyToken
+        : _leerCookie(response, 'jwt-token');
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const ApiException(
+        ApiErrorType.desconocido,
+        'No se pudo iniciar sesión. Intenta nuevamente.',
+      );
     }
+
+    await _guardarTokens(
+      acceso: accessToken,
+      refresh: _leerCookie(response, 'refresh-token'),
+    );
+    _currentUser = data['usuario']?.toString() ?? userAcces;
+    _currentRoles = data['roles'] is List
+        ? (data['roles'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    await preferences.setUserEmail(_currentUser!);
+    await preferences.setUserRoles(_currentRoles);
+    return data;
+  }
+
+  ApiException _errorDeLogin(http.Response response) {
+    final status = response.statusCode;
+    final body = ApiException.jsonDe(response);
+
+    if (status == 423) {
+      final segundos =
+          int.tryParse('${body?['retryAfterSeconds'] ?? ''}') ??
+          int.tryParse(response.headers['retry-after'] ?? '');
+      final mensaje = body?['message']?.toString();
+      return ApiException(
+        ApiErrorType.cuentaBloqueada,
+        (mensaje != null && mensaje.isNotEmpty)
+            ? mensaje
+            : 'Cuenta bloqueada temporalmente por varios intentos fallidos.',
+        retryAfterSeconds: segundos,
+      );
+    }
+    if (status == 401 || status == 403 || status == 400) {
+      return const ApiException(
+        ApiErrorType.credencialesInvalidas,
+        'Usuario o contraseña incorrectos.',
+      );
+    }
+    if (status == 429) {
+      return const ApiException(
+        ApiErrorType.cuentaBloqueada,
+        'Demasiados intentos. Espera un momento e intenta nuevamente.',
+      );
+    }
+    if (status >= 500) {
+      return const ApiException(
+        ApiErrorType.servidorNoDisponible,
+        ApiException.mensajeServidor,
+      );
+    }
+    return const ApiException(
+      ApiErrorType.desconocido,
+      'No se pudo iniciar sesión. Intenta nuevamente.',
+    );
   }
 
   Future<void> logout() async {
     _token = null;
+    _refreshToken = null;
     _currentUser = null;
     _currentRoles = [];
     await preferences.clearAuth();
@@ -128,51 +250,64 @@ class ApiService {
     if (config.demoMode) return _demoPedidos();
 
     final url = Uri.parse('$baseUrl/pedidos/listos-para-entrega');
-    final response = await http.get(url, headers: _headers());
+    final response = await _authed(() => http.get(url, headers: _headers()));
 
-    if (response.statusCode == 200) {
-      final list = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-      return list.map((item) => Pedido.fromMap(item as Map<String, dynamic>)).toList();
-    } else {
-      throw Exception('Error al obtener pedidos listos para entrega: ${response.statusCode}');
+    if (response.statusCode != 200) {
+      throw ApiException.desdeRespuesta(
+        response,
+        accion: 'cargar los pedidos listos para entrega',
+      );
     }
+    final list = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return list
+        .map((item) => Pedido.fromMap(item as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<Pedido>> getTodosLosPedidos({String? estado}) async {
     if (config.demoMode) return _demoPedidos();
 
-    var path = '$baseUrl/pedidos/listPedidos?size=50&sortBy=idPedido&sortDir=desc';
+    var path =
+        '$baseUrl/pedidos/listPedidos?size=50&sortBy=idPedido&sortDir=desc';
     if (estado != null && estado.isNotEmpty && estado != 'TODOS') {
       path += '&estado=$estado';
     }
 
     final url = Uri.parse(path);
-    final response = await http.get(url, headers: _headers());
+    final response = await _authed(() => http.get(url, headers: _headers()));
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      final content = data['content'] as List<dynamic>? ?? [];
-      return content.map((item) => Pedido.fromMap(item as Map<String, dynamic>)).toList();
-    } else {
-      throw Exception('Error al listar pedidos: ${response.statusCode}');
+    if (response.statusCode != 200) {
+      throw ApiException.desdeRespuesta(response, accion: 'cargar los pedidos');
     }
+    final data =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final content = data['content'] as List<dynamic>? ?? [];
+    return content
+        .map((item) => Pedido.fromMap(item as Map<String, dynamic>))
+        .toList();
   }
 
   Future<Pedido> getDetallePedido(int idPedido) async {
     if (config.demoMode) {
       final list = _demoPedidos();
-      return list.firstWhere((p) => p.idPedido == idPedido, orElse: () => list.first);
+      return list.firstWhere(
+        (p) => p.idPedido == idPedido,
+        orElse: () => list.first,
+      );
     }
 
     final url = Uri.parse('$baseUrl/pedidos/detalle-pedido/$idPedido');
-    final response = await http.get(url, headers: _headers());
+    final response = await _authed(() => http.get(url, headers: _headers()));
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      return Pedido.fromMap(data);
-    } else {
-      throw Exception('Error al obtener detalle del pedido: ${response.statusCode}');
+    if (response.statusCode != 200) {
+      throw ApiException.desdeRespuesta(
+        response,
+        accion: 'cargar el detalle del pedido',
+      );
     }
+    final data =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return Pedido.fromMap(data);
   }
 
   Future<Map<String, dynamic>> registrarEntrega({
@@ -196,55 +331,58 @@ class ApiService {
     }
 
     final url = Uri.parse('$baseUrl/pedidos/$idPedido/registrar-entrega');
-    final request = http.MultipartRequest('POST', url);
+    final fotoBytes = foto != null ? await foto.readAsBytes() : null;
 
-    if (_token != null && _token!.isNotEmpty) {
-      request.headers['Authorization'] = 'Bearer $_token';
-    }
-
-    if (latitud != null) request.fields['latitud'] = latitud.toString();
-    if (longitud != null) request.fields['longitud'] = longitud.toString();
-    if (observacion != null && observacion.trim().isNotEmpty) {
-      request.fields['observacion'] = observacion.trim();
-    }
-    if (monto != null && monto > 0) {
-      request.fields['monto'] = monto.toStringAsFixed(2);
-      request.fields['metodoPago'] = metodoPago ?? 'EFECTIVO';
-    }
-    if (idEmpleado != null) {
-      request.fields['idEmpleado'] = idEmpleado.toString();
-    }
-
-    if (foto != null) {
-      final bytes = await foto.readAsBytes();
-      final multipartFile = http.MultipartFile.fromBytes(
-        'foto',
-        bytes,
-        filename: foto.name.isNotEmpty ? foto.name : 'evidencia_$idPedido.jpg',
-      );
-      request.files.add(multipartFile);
-    }
-
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-
-    if (response.statusCode == 200) {
-      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    } else {
-      try {
-        final err = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        throw Exception(err['message'] ?? 'Error al registrar entrega');
-      } catch (e) {
-        if (e is Exception && !e.toString().contains('FormatException')) rethrow;
-        throw Exception('Fallo en el servidor al registrar entrega (HTTP ${response.statusCode})');
+    // Un MultipartRequest solo se puede enviar una vez: se arma de nuevo
+    // si hay que reintentar tras renovar la sesión.
+    Future<http.Response> enviar() async {
+      final request = http.MultipartRequest('POST', url);
+      if (_token != null && _token!.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $_token';
       }
+      if (latitud != null) request.fields['latitud'] = latitud.toString();
+      if (longitud != null) request.fields['longitud'] = longitud.toString();
+      if (observacion != null && observacion.trim().isNotEmpty) {
+        request.fields['observacion'] = observacion.trim();
+      }
+      if (monto != null && monto > 0) {
+        request.fields['monto'] = monto.toStringAsFixed(2);
+        request.fields['metodoPago'] = metodoPago ?? 'EFECTIVO';
+      }
+      if (idEmpleado != null) {
+        request.fields['idEmpleado'] = idEmpleado.toString();
+      }
+      if (foto != null && fotoBytes != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'foto',
+            fotoBytes,
+            filename: foto.name.isNotEmpty
+                ? foto.name
+                : 'evidencia_$idPedido.jpg',
+          ),
+        );
+      }
+      return http.Response.fromStream(await request.send());
     }
+
+    final response = await _authed(enviar, timeout: _timeoutSubida);
+
+    if (response.statusCode != 200) {
+      throw ApiException.desdeRespuesta(
+        response,
+        accion: 'registrar la entrega',
+      );
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
   Future<bool> checkConnection() async {
     try {
       final url = Uri.parse('$baseUrl/pedidos/listos-para-entrega');
-      final res = await http.get(url, headers: _headers()).timeout(const Duration(seconds: 4));
+      final res = await http
+          .get(url, headers: _headers())
+          .timeout(const Duration(seconds: 10));
       return res.statusCode < 500;
     } catch (_) {
       return false;
@@ -260,14 +398,14 @@ class ApiService {
         telefonoCliente: '+591 78219920',
         direccionCliente: 'Av. Las Panosas #450, Centro',
         fechaPedido: DateTime.now().subtract(const Duration(days: 2)),
-        estadoPedido: 'COMPLETADO',
+        estadoPedido: 'FINALIZADO',
         estadoPago: 'ANTICIPO_PAGADO',
         total: 1850.0,
         anticipo: 1000.0,
         saldoPendiente: 850.0,
         descripcionTrabajos: [
           'Letrero Luminoso Acrílico 3.2 x 1.2 m con iluminación LED blanca',
-          'Rotulación de vinilo adhesivo microperforado en ventanas laterales'
+          'Rotulación de vinilo adhesivo microperforado en ventanas laterales',
         ],
         latitud: -21.5342,
         longitud: -64.7310,
@@ -279,13 +417,13 @@ class ApiService {
         telefonoCliente: '+591 76192834',
         direccionCliente: 'Calle General Trigo esq. Madrid',
         fechaPedido: DateTime.now().subtract(const Duration(days: 1)),
-        estadoPedido: 'COMPLETADO',
+        estadoPedido: 'FINALIZADO',
         estadoPago: 'ANTICIPO_PAGADO',
         total: 2400.0,
         anticipo: 1200.0,
         saldoPendiente: 1200.0,
         descripcionTrabajos: [
-          'Letras corpóreas de aluminio con neón flex cálido sobre fachada exterior'
+          'Letras corpóreas de aluminio con neón flex cálido sobre fachada exterior',
         ],
         latitud: -21.5328,
         longitud: -64.7292,
@@ -303,7 +441,7 @@ class ApiService {
         anticipo: 1500.0,
         saldoPendiente: 1600.0,
         descripcionTrabajos: [
-          'Gigantografía en lona frontlight 6.0 x 3.0 m con bastidor metálico'
+          'Gigantografía en lona frontlight 6.0 x 3.0 m con bastidor metálico',
         ],
         latitud: -21.5395,
         longitud: -64.7265,
@@ -321,12 +459,14 @@ class ApiService {
         anticipo: 950.0,
         saldoPendiente: 0.0,
         descripcionTrabajos: [
-          'Totem publicitario vertical de PVC espumado y vinilo reflectivo'
+          'Totem publicitario vertical de PVC espumado y vinilo reflectivo',
         ],
         latitud: -21.5312,
         longitud: -64.7335,
-        fotoEvidencia: 'https://res.cloudinary.com/didpv0w7x/image/upload/v1764270359/trabajos/2025-11-27/77d359b4-7339-4dd0-9440-d4f48a617125.jpg',
-        observacionEntrega: 'Instalado satisfactoriamente en entrada principal con anclaje a piso.',
+        fotoEvidencia:
+            'https://res.cloudinary.com/didpv0w7x/image/upload/v1764270359/trabajos/2025-11-27/77d359b4-7339-4dd0-9440-d4f48a617125.jpg',
+        observacionEntrega:
+            'Instalado satisfactoriamente en entrada principal con anclaje a piso.',
         fechaEntregaReal: DateTime.now().subtract(const Duration(days: 1)),
       ),
     ];

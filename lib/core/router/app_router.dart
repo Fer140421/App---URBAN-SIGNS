@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../controllers/app_controller.dart';
 import '../../screens/pedidos/pedido_detail_screen.dart';
 import '../../screens/shell/app_gate.dart';
 import '../../screens/shell/main_shell.dart';
 
 class AppRouter {
-  static final GoRouter router = GoRouter(
+  /// Si no hay sesión (o venció), cualquier pantalla vuelve al login ('/').
+  static GoRouter crear(AppController app) => GoRouter(
     initialLocation: '/',
+    refreshListenable: app,
+    redirect: (context, state) =>
+        !app.isAuthenticated && state.matchedLocation != '/' ? '/' : null,
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => const AppGate(),
-      ),
+      GoRoute(path: '/', builder: (context, state) => const AppGate()),
       GoRoute(
         path: '/pedidos',
         pageBuilder: (context, state) => MaterialPage<void>(
@@ -45,8 +47,8 @@ class AppRouter {
         ),
       ),
     ],
-    errorBuilder: (context, state) => Scaffold(
-      body: Center(child: Text('Ruta no disponible: ${state.uri}')),
+    errorBuilder: (context, state) => const Scaffold(
+      body: Center(child: Text('Esta pantalla no está disponible.')),
     ),
   );
 }

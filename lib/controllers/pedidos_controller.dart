@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/pedido.dart';
+import '../services/api_exception.dart';
 import '../services/api_service.dart';
 
 class PedidosController extends ChangeNotifier {
@@ -43,8 +44,9 @@ class PedidosController extends ChangeNotifier {
           _items
             ..clear()
             ..addAll(todos);
-        } catch (_) {
-          // Fallback a los listos para entrega si listPedidos requiere otros permisos
+        } on ApiException catch (e) {
+          // Fallback a los listos para entrega solo si listPedidos requiere otros permisos
+          if (e.type != ApiErrorType.sinPermisos && e.type != ApiErrorType.solicitudInvalida) rethrow;
           final listos = await _api.getPedidosListosParaEntrega();
           _items
             ..clear()
@@ -52,7 +54,7 @@ class PedidosController extends ChangeNotifier {
         }
       }
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
+      _error = ApiException.mensajeDe(e);
     } finally {
       _loading = false;
       notifyListeners();

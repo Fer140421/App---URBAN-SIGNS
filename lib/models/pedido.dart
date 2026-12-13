@@ -50,17 +50,14 @@ class Pedido {
   final DateTime? fechaEntregaReal;
   final String? entregadoPor;
 
-  bool get listoParaEntrega =>
-      estadoPedido.toUpperCase() == 'COMPLETADO' ||
-      estadoPedido.toUpperCase() == 'LISTO_PARA_ENTREGA';
+  // Estados del backend (enum EstadoPedido): PENDIENTE, EN_PROCESO, EN_TALLER,
+  // FINALIZADO (producción terminada, listo para entregar), ENTREGADO, CANCELADO.
+  bool get listoParaEntrega => estadoPedido.toUpperCase() == 'FINALIZADO';
 
-  bool get entregado =>
-      estadoPedido.toUpperCase() == 'ENTREGADO' ||
-      estadoPedido.toUpperCase() == 'INSTALADO_ENTREGADO';
+  bool get entregado => estadoPedido.toUpperCase() == 'ENTREGADO';
 
-  bool get enProceso =>
-      estadoPedido.toUpperCase() == 'EN_PROCESO' ||
-      estadoPedido.toUpperCase() == 'EN_PRODUCCION';
+  bool get enProceso => const {'PENDIENTE', 'EN_PROCESO', 'EN_TALLER'}
+      .contains(estadoPedido.toUpperCase());
 
   bool get tieneSaldoPendiente => saldoPendiente > 0.01;
 

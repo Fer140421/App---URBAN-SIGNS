@@ -28,7 +28,8 @@ class _PedidosScreenState extends State<PedidosScreen> {
 
     return fuente.where((p) {
       // Filtro de texto
-      final matchQuery = query.isEmpty ||
+      final matchQuery =
+          query.isEmpty ||
           p.idPedido.toString().contains(query) ||
           p.codCotizacion.toLowerCase().contains(query) ||
           p.nombreCliente.toLowerCase().contains(query) ||
@@ -136,7 +137,8 @@ class _PedidosScreenState extends State<PedidosScreen> {
                   child: CircularProgressIndicator(color: Color(0xFFFFC400)),
                 ),
               ),
-            ] else if (controller.error != null && controller.items.isEmpty) ...[
+            ] else if (controller.error != null &&
+                controller.items.isEmpty) ...[
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -146,39 +148,55 @@ class _PedidosScreenState extends State<PedidosScreen> {
                 ),
                 child: Column(
                   children: [
-                    const Icon(Icons.wifi_off, color: Colors.redAccent, size: 36),
+                    const Icon(
+                      Icons.wifi_off,
+                      color: Colors.redAccent,
+                      size: 36,
+                    ),
                     const SizedBox(height: 8),
                     Text(
-                      'No se pudo conectar con el servidor:\n${controller.error}',
+                      controller.error!,
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white, fontSize: 13),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => controller.load(),
-                      style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-                      child: const Text('Reintentar Conexión'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                      ),
+                      child: const Text('Reintentar'),
                     ),
                   ],
                 ),
               ),
             ] else if (filtrados.isEmpty) ...[
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 40,
+                  horizontal: 20,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF181C1D),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
                   children: [
-                    const Icon(Icons.inbox_outlined, size: 48, color: Color(0xFFA0A7A7)),
+                    const Icon(
+                      Icons.inbox_outlined,
+                      size: 48,
+                      color: Color(0xFFA0A7A7),
+                    ),
                     const SizedBox(height: 10),
                     Text(
                       _filtro == 'LISTOS'
                           ? 'No hay pedidos pendientes de entrega o colocación.'
                           : 'No se encontraron pedidos con el criterio seleccionado.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFFB0BEC5), fontSize: 13.5),
+                      style: const TextStyle(
+                        color: Color(0xFFB0BEC5),
+                        fontSize: 13.5,
+                      ),
                     ),
                   ],
                 ),
@@ -188,7 +206,8 @@ class _PedidosScreenState extends State<PedidosScreen> {
               ...filtrados.map(
                 (p) => PedidoCard(
                   pedido: p,
-                  onRegistrarEntrega: () => RegistrarEntregaSheet.show(context, p),
+                  onRegistrarEntrega: () =>
+                      RegistrarEntregaSheet.show(context, p),
                 ),
               ),
             ],
@@ -220,7 +239,9 @@ class _FilterChip extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? activeColor.withValues(alpha: 0.22) : const Color(0xFF181C1D),
+          color: selected
+              ? activeColor.withValues(alpha: 0.22)
+              : const Color(0xFF181C1D),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected ? activeColor : const Color(0xFF2C3233),

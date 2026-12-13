@@ -3,19 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/api_exception.dart';
 import '../../controllers/pedidos_controller.dart';
 import '../../models/pedido.dart';
 import '../../services/image_service.dart';
 import '../../services/location_service.dart';
 
 class RegistrarEntregaSheet extends StatefulWidget {
-  const RegistrarEntregaSheet({
-    super.key,
-    required this.pedido,
-  });
+  const RegistrarEntregaSheet({super.key, required this.pedido});
 
   final Pedido pedido;
 
@@ -37,31 +34,23 @@ class RegistrarEntregaSheet extends StatefulWidget {
 
 class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
   final _observacionCtrl = TextEditingController();
-  final _montoCtrl = TextEditingController();
 
   XFile? _foto;
   Position? _posicion;
   bool _obteniendoGps = false;
   String? _gpsError;
 
-  bool _registrarCobro = false;
-  String _metodoPago = 'EFECTIVO';
   bool _enviando = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.pedido.tieneSaldoPendiente) {
-      _registrarCobro = true;
-      _montoCtrl.text = widget.pedido.saldoPendiente.toStringAsFixed(2);
-    }
     _obtenerUbicacion();
   }
 
   @override
   void dispose() {
     _observacionCtrl.dispose();
-    _montoCtrl.dispose();
     super.dispose();
   }
 
@@ -83,7 +72,10 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _gpsError = e.toString().replaceAll('Exception: ', '').replaceAll('StateError: ', '');
+          _gpsError = e
+              .toString()
+              .replaceAll('Exception: ', '')
+              .replaceAll('StateError: ', '');
           _obteniendoGps = false;
         });
       }
@@ -103,7 +95,11 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al capturar imagen: $e')),
+          const SnackBar(
+            content: Text(
+              'No se pudo abrir la cámara o la galería. Revisa los permisos de la app.',
+            ),
+          ),
         );
       }
     }
@@ -113,7 +109,9 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
     if (_foto == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('⚠️ Es obligatorio tomar la fotografía de evidencia de la entrega/instalación.'),
+          content: Text(
+            '⚠️ Es obligatorio tomar la fotografía de evidencia de la entrega/instalación.',
+          ),
           backgroundColor: Colors.orange,
         ),
       );
@@ -124,26 +122,24 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
     try {
       final controller = context.read<PedidosController>();
-      double? monto;
-      if (_registrarCobro && _montoCtrl.text.isNotEmpty) {
-        monto = double.tryParse(_montoCtrl.text.trim());
-      }
 
       await controller.registrarEntrega(
         idPedido: widget.pedido.idPedido,
         foto: _foto,
         latitud: _posicion?.latitude,
         longitud: _posicion?.longitude,
-        observacion: _observacionCtrl.text.trim().isNotEmpty ? _observacionCtrl.text.trim() : 'Entrega física completada.',
-        monto: monto,
-        metodoPago: _registrarCobro ? _metodoPago : null,
+        observacion: _observacionCtrl.text.trim().isNotEmpty
+            ? _observacionCtrl.text.trim()
+            : 'Entrega física completada.',
       );
 
       if (mounted) {
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ ¡Entrega física con evidencia fotográfica registrada exitosamente!'),
+            content: Text(
+              '✅ ¡Entrega física con evidencia fotográfica registrada exitosamente!',
+            ),
             backgroundColor: Color(0xFF00E676),
           ),
         );
@@ -153,7 +149,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
         setState(() => _enviando = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error al enviar entrega: $e'),
+            content: Text(ApiException.mensajeDe(e)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -163,7 +159,6 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final currency = NumberFormat.currency(symbol: 'Bs. ', decimalDigits: 2);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -196,7 +191,8 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                     children: [
                       Text(
                         'Registrar Entrega / Colocación',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
                             ),
@@ -204,7 +200,11 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                       const SizedBox(height: 2),
                       Text(
                         'Pedido #${widget.pedido.idPedido} · ${widget.pedido.nombreCliente}',
-                        style: const TextStyle(color: Color(0xFFFFC400), fontSize: 13, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          color: Color(0xFFFFC400),
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -222,22 +222,37 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             // 1. Evidencia Fotográfica (Cámara / Galería)
             const Text(
               '1. FOTOGRAFÍA DE EVIDENCIA (OBLIGATORIA)',
-              style: TextStyle(color: Color(0xFFA0A7A7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+              style: TextStyle(
+                color: Color(0xFFA0A7A7),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 8),
 
             if (_foto == null) ...[
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 24,
+                  horizontal: 16,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1E2223),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF333A3C), style: BorderStyle.solid),
+                  border: Border.all(
+                    color: const Color(0xFF333A3C),
+                    style: BorderStyle.solid,
+                  ),
                 ),
                 child: Column(
                   children: [
-                    const Icon(Icons.camera_alt_outlined, size: 48, color: Color(0xFFFFC400)),
+                    const Icon(
+                      Icons.camera_alt_outlined,
+                      size: 48,
+                      color: Color(0xFFFFC400),
+                    ),
                     const SizedBox(height: 10),
                     const Text(
                       'Toma una fotografía del letrero instalado o entregado',
@@ -255,7 +270,10 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                             foregroundColor: Colors.black,
                           ),
                           icon: const Icon(Icons.photo_camera, size: 18),
-                          label: const Text('Tomar Foto', style: TextStyle(fontWeight: FontWeight.w900)),
+                          label: const Text(
+                            'Tomar Foto',
+                            style: TextStyle(fontWeight: FontWeight.w900),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         OutlinedButton.icon(
@@ -289,9 +307,18 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                       margin: const EdgeInsets.all(10),
                       child: FilledButton.tonalIcon(
                         onPressed: () => _capturarFoto(ImageSource.camera),
-                        style: FilledButton.styleFrom(backgroundColor: Colors.black87),
-                        icon: const Icon(Icons.refresh, size: 16, color: Color(0xFFFFC400)),
-                        label: const Text('Cambiar Foto', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.black87,
+                        ),
+                        icon: const Icon(
+                          Icons.refresh,
+                          size: 16,
+                          color: Color(0xFFFFC400),
+                        ),
+                        label: const Text(
+                          'Cambiar Foto',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
                       ),
                     ),
                   ],
@@ -304,7 +331,12 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             // 2. Georreferenciación GPS
             const Text(
               '2. UBICACIÓN GPS DEL MONTAJE',
-              style: TextStyle(color: Color(0xFFA0A7A7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+              style: TextStyle(
+                color: Color(0xFFA0A7A7),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 8),
             Container(
@@ -317,8 +349,12 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
               child: Row(
                 children: [
                   Icon(
-                    _posicion != null ? Icons.my_location : Icons.location_searching,
-                    color: _posicion != null ? const Color(0xFF00E676) : const Color(0xFFFFC400),
+                    _posicion != null
+                        ? Icons.my_location
+                        : Icons.location_searching,
+                    color: _posicion != null
+                        ? const Color(0xFF00E676)
+                        : const Color(0xFFFFC400),
                     size: 22,
                   ),
                   const SizedBox(width: 10),
@@ -327,22 +363,48 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (_obteniendoGps) ...[
-                          const Text('Detectando coordenadas satelitales...', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          const Text(
+                            'Detectando coordenadas satelitales...',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
                         ] else if (_posicion != null) ...[
                           Text(
                             'Lat: ${_posicion!.latitude.toStringAsFixed(6)}, Lng: ${_posicion!.longitude.toStringAsFixed(6)}',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
                           ),
-                          const Text('Ubicación capturada con éxito', style: TextStyle(color: Color(0xFF00E676), fontSize: 11)),
+                          const Text(
+                            'Ubicación capturada con éxito',
+                            style: TextStyle(
+                              color: Color(0xFF00E676),
+                              fontSize: 11,
+                            ),
+                          ),
                         ] else ...[
-                          Text(_gpsError ?? 'Sin coordenadas GPS', style: const TextStyle(color: Colors.orange, fontSize: 12)),
+                          Text(
+                            _gpsError ?? 'Sin coordenadas GPS',
+                            style: const TextStyle(
+                              color: Colors.orange,
+                              fontSize: 12,
+                            ),
+                          ),
                         ],
                       ],
                     ),
                   ),
                   IconButton(
                     onPressed: _obteniendoGps ? null : _obtenerUbicacion,
-                    icon: const Icon(Icons.refresh, size: 20, color: Color(0xFFFFC400)),
+                    icon: const Icon(
+                      Icons.refresh,
+                      size: 20,
+                      color: Color(0xFFFFC400),
+                    ),
                     tooltip: 'Recalcular GPS',
                   ),
                 ],
@@ -351,88 +413,31 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
             const SizedBox(height: 16),
 
-            // 3. Cobro de Saldo Pendiente (Opcional)
+            // 3. Aviso de pago pendiente (sin montos: el cobro lo gestiona oficina)
             if (widget.pedido.tieneSaldoPendiente) ...[
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E2223),
+                  color: const Color(0xFFFFC400).withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _registrarCobro ? const Color(0xFFFFC400).withValues(alpha: 0.5) : const Color(0xFF2E3537),
+                    color: const Color(0xFFFFC400).withValues(alpha: 0.5),
                   ),
                 ),
-                child: Column(
+                child: const Row(
                   children: [
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: _registrarCobro,
-                          activeColor: const Color(0xFFFFC400),
-                          checkColor: Colors.black,
-                          onChanged: (val) => setState(() => _registrarCobro = val ?? false),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setState(() => _registrarCobro = !_registrarCobro),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Cobrar saldo pendiente al cliente',
-                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                                ),
-                                Text(
-                                  'Monto adeudado: ${currency.format(widget.pedido.saldoPendiente)}',
-                                  style: const TextStyle(color: Color(0xFFFFC400), fontSize: 12),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                    Icon(
+                      Icons.info_outline,
+                      color: Color(0xFFFFC400),
+                      size: 20,
                     ),
-                    if (_registrarCobro) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: TextFormField(
-                              controller: _montoCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                              decoration: const InputDecoration(
-                                labelText: 'Monto Cobrado (Bs.)',
-                                prefixText: 'Bs. ',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 3,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _metodoPago,
-                              dropdownColor: const Color(0xFF1E2223),
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
-                              decoration: const InputDecoration(
-                                labelText: 'Método',
-                                isDense: true,
-                              ),
-                              items: const [
-                                DropdownMenuItem(value: 'EFECTIVO', child: Text('Efectivo')),
-                                DropdownMenuItem(value: 'QR', child: Text('QR')),
-                                DropdownMenuItem(value: 'TRANSFERENCIA', child: Text('Transfer.')),
-                              ],
-                              onChanged: (val) {
-                                if (val != null) setState(() => _metodoPago = val);
-                              },
-                            ),
-                          ),
-                        ],
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Este pedido tiene un pago pendiente con oficina. Si no se puede confirmar la entrega, comunícate con oficina.',
+                        style: TextStyle(color: Colors.white, fontSize: 12.5),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -442,7 +447,12 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             // 4. Observaciones
             const Text(
               '3. OBSERVACIONES DEL MONTAJE (OPCIONAL)',
-              style: TextStyle(color: Color(0xFFA0A7A7), fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5),
+              style: TextStyle(
+                color: Color(0xFFA0A7A7),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.5,
+              ),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -450,7 +460,8 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
               maxLines: 2,
               style: const TextStyle(color: Colors.white, fontSize: 13),
               decoration: const InputDecoration(
-                hintText: 'Ej. Instalado en segundo piso con anclajes metálicos, cliente satisfecho.',
+                hintText:
+                    'Ej. Instalado en segundo piso con anclajes metálicos, cliente satisfecho.',
               ),
             ),
             const SizedBox(height: 20),
@@ -464,18 +475,28 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFFFFC400),
                   foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
                 icon: _enviando
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                        ),
                       )
                     : const Icon(Icons.check_circle_outline, size: 20),
                 label: Text(
-                  _enviando ? 'Subiendo Evidencia...' : 'Confirmar y Finalizar Entrega',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+                  _enviando
+                      ? 'Subiendo Evidencia...'
+                      : 'Confirmar y Finalizar Entrega',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14,
+                  ),
                 ),
               ),
             ),

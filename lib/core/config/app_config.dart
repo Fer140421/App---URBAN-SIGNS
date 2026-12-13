@@ -5,6 +5,10 @@ class AppConfig {
   static const String defaultLocalWeb = 'http://localhost:8080';
   static const String defaultProduction = 'https://api-urbanworks.onrender.com';
 
+  /// Solo en desarrollo se puede elegir otro servidor. El APK de producción
+  /// usa siempre el backend de producción (o API_URL si se compiló con él).
+  static bool get permiteCambiarServidor => !kReleaseMode;
+
   const AppConfig({
     required this.baseUrl,
     this.demoMode = false,
@@ -34,7 +38,7 @@ class AppConfig {
         defaultTargetPlatform == TargetPlatform.macOS;
 
     String resolved;
-    if (savedBaseUrl != null && savedBaseUrl.trim().isNotEmpty) {
+    if (permiteCambiarServidor && savedBaseUrl != null && savedBaseUrl.trim().isNotEmpty) {
       resolved = savedBaseUrl.trim();
       // Si corre en Web/PC y había quedado guardado 10.0.2.2, auto-corregir a localhost
       if (isWebOrDesktop && resolved.contains('10.0.2.2')) {

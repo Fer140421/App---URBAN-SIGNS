@@ -1,25 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/pedido.dart';
 
 class PedidoCard extends StatelessWidget {
-  const PedidoCard({
-    super.key,
-    required this.pedido,
-    this.onRegistrarEntrega,
-  });
+  const PedidoCard({super.key, required this.pedido, this.onRegistrarEntrega});
 
   final Pedido pedido;
   final VoidCallback? onRegistrarEntrega;
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
-      'EN_PROCESO' || 'EN_PRODUCCION' => const Color(0xFF42A5F5),
-      'ENTREGADO' || 'INSTALADO_ENTREGADO' => const Color(0xFF00E676),
+      'FINALIZADO' => const Color(0xFFFFB300),
+      'EN_PROCESO' || 'EN_TALLER' => const Color(0xFF42A5F5),
+      'ENTREGADO' => const Color(0xFF00E676),
       'CANCELADO' => const Color(0xFFFF5252),
       _ => const Color(0xFFB0BEC5),
     };
@@ -27,9 +22,9 @@ class PedidoCard extends StatelessWidget {
 
   String _statusLabel(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => 'LISTO PARA COLOCAR',
-      'EN_PROCESO' || 'EN_PRODUCCION' => 'EN TALLER',
-      'ENTREGADO' || 'INSTALADO_ENTREGADO' => 'ENTREGADO / COLOCADO',
+      'FINALIZADO' => 'LISTO PARA COLOCAR',
+      'EN_PROCESO' || 'EN_TALLER' => 'EN TALLER',
+      'ENTREGADO' => 'ENTREGADO / COLOCADO',
       'CANCELADO' => 'CANCELADO',
       _ => status.replaceAll('_', ' ').toUpperCase(),
     };
@@ -48,7 +43,10 @@ class PedidoCard extends StatelessWidget {
   }
 
   Future<void> _llamar(BuildContext context) async {
-    final cleanPhone = pedido.telefonoCliente.replaceAll(RegExp(r'[^0-9+]'), '');
+    final cleanPhone = pedido.telefonoCliente.replaceAll(
+      RegExp(r'[^0-9+]'),
+      '',
+    );
     if (cleanPhone.isEmpty) return;
 
     final url = Uri.parse('tel:$cleanPhone');
@@ -60,7 +58,6 @@ class PedidoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statusColor = _statusColor(pedido.estadoPedido);
-    final currency = NumberFormat.currency(symbol: 'Bs. ', decimalDigits: 2);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -99,7 +96,10 @@ class PedidoCard extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF262C2D),
                             borderRadius: BorderRadius.circular(8),
@@ -117,17 +117,25 @@ class PedidoCard extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(
                             pedido.codCotizacion,
-                            style: const TextStyle(color: Color(0xFFA0A7A7), fontSize: 11.5),
+                            style: const TextStyle(
+                              color: Color(0xFFA0A7A7),
+                              fontSize: 11.5,
+                            ),
                           ),
                         ],
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: statusColor.withValues(alpha: 0.7)),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.7),
+                        ),
                       ),
                       child: Text(
                         _statusLabel(pedido.estadoPedido),
@@ -146,7 +154,11 @@ class PedidoCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.person_outline, size: 18, color: Color(0xFFFFC400)),
+                    const Icon(
+                      Icons.person_outline,
+                      size: 18,
+                      color: Color(0xFFFFC400),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -168,7 +180,11 @@ class PedidoCard extends StatelessWidget {
                             color: Color(0xFF1E3A2B),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.chat, size: 16, color: Color(0xFF00E676)),
+                          child: const Icon(
+                            Icons.chat,
+                            size: 16,
+                            color: Color(0xFF00E676),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -181,7 +197,11 @@ class PedidoCard extends StatelessWidget {
                             color: Color(0xFF1E283A),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.phone, size: 16, color: Color(0xFF42A5F5)),
+                          child: const Icon(
+                            Icons.phone,
+                            size: 16,
+                            color: Color(0xFF42A5F5),
+                          ),
                         ),
                       ),
                     ],
@@ -193,12 +213,19 @@ class PedidoCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFFA0A7A7)),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 16,
+                        color: Color(0xFFA0A7A7),
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           pedido.direccionCliente,
-                          style: const TextStyle(color: Color(0xFFB0BEC5), fontSize: 12.5),
+                          style: const TextStyle(
+                            color: Color(0xFFB0BEC5),
+                            fontSize: 12.5,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -230,17 +257,27 @@ class PedidoCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        ...pedido.descripcionTrabajos.take(2).map(
+                        ...pedido.descripcionTrabajos
+                            .take(2)
+                            .map(
                               (t) => Padding(
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text('• ', style: TextStyle(color: Color(0xFFFFC400))),
+                                    const Text(
+                                      '• ',
+                                      style: TextStyle(
+                                        color: Color(0xFFFFC400),
+                                      ),
+                                    ),
                                     Expanded(
                                       child: Text(
                                         t,
-                                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                        ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -254,7 +291,10 @@ class PedidoCard extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
                               '+ ${pedido.descripcionTrabajos.length - 2} trabajo(s) más...',
-                              style: const TextStyle(color: Color(0xFFFFC400), fontSize: 11),
+                              style: const TextStyle(
+                                color: Color(0xFFFFC400),
+                                fontSize: 11,
+                              ),
                             ),
                           ),
                       ],
@@ -266,65 +306,73 @@ class PedidoCard extends StatelessWidget {
                 const Divider(color: Color(0xFF262C2D), height: 1),
                 const SizedBox(height: 10),
 
-                // Barra inferior: Saldo pendiente + Botón de Acción
+                // Barra inferior: Botón de Acción (los montos los gestiona oficina)
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          pedido.tieneSaldoPendiente ? 'Saldo por Cobrar:' : 'Pago:',
-                          style: const TextStyle(color: Color(0xFFA0A7A7), fontSize: 11),
-                        ),
-                        Text(
-                          pedido.tieneSaldoPendiente
-                              ? currency.format(pedido.saldoPendiente)
-                              : '✓ PAGADO TOTAL',
-                          style: TextStyle(
-                            color: pedido.tieneSaldoPendiente ? const Color(0xFFFFC400) : const Color(0xFF00E676),
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
                     if (pedido.listoParaEntrega) ...[
                       FilledButton.icon(
-                        onPressed: onRegistrarEntrega ?? () => context.push('/pedidos/${pedido.idPedido}'),
+                        onPressed:
+                            onRegistrarEntrega ??
+                            () => context.push('/pedidos/${pedido.idPedido}'),
                         style: FilledButton.styleFrom(
                           backgroundColor: const Color(0xFFFFC400),
                           foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
                         icon: const Icon(Icons.camera_alt, size: 16),
                         label: const Text(
                           'Registrar Entrega',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ] else if (pedido.entregado) ...[
                       const Row(
                         children: [
-                          Icon(Icons.check_circle, size: 16, color: Color(0xFF00E676)),
+                          Icon(
+                            Icons.check_circle,
+                            size: 16,
+                            color: Color(0xFF00E676),
+                          ),
                           SizedBox(width: 4),
                           Text(
                             'Completado',
-                            style: TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold, fontSize: 12),
+                            style: TextStyle(
+                              color: Color(0xFF00E676),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
                           ),
                         ],
                       ),
                     ] else ...[
                       OutlinedButton(
-                        onPressed: () => context.push('/pedidos/${pedido.idPedido}'),
+                        onPressed: () =>
+                            context.push('/pedidos/${pedido.idPedido}'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFA0A7A7),
                           side: const BorderSide(color: Color(0xFF373E40)),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                         ),
-                        child: const Text('Ver Detalle', style: TextStyle(fontSize: 11.5)),
+                        child: const Text(
+                          'Ver Detalle',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
                       ),
                     ],
                   ],

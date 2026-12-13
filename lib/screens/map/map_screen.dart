@@ -84,9 +84,9 @@ class _MapScreenState extends State<MapScreen> {
 
   Color _statusColor(String status) {
     return switch (status.toUpperCase()) {
-      'COMPLETADO' || 'LISTO_PARA_ENTREGA' => const Color(0xFFFFB300),
-      'EN_PROCESO' || 'EN_PRODUCCION' => const Color(0xFF42A5F5),
-      'ENTREGADO' || 'INSTALADO_ENTREGADO' => const Color(0xFF00E676),
+      'FINALIZADO' => const Color(0xFFFFB300),
+      'EN_PROCESO' || 'EN_TALLER' => const Color(0xFF42A5F5),
+      'ENTREGADO' => const Color(0xFF00E676),
       _ => const Color(0xFFB0BEC5),
     };
   }

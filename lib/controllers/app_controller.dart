@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/config/app_config.dart';
+import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../services/preferences_service.dart';
 
@@ -7,13 +9,23 @@ class AppController extends ChangeNotifier {
   AppController({
     required this.apiService,
     required this.preferences,
-  });
+  }) {
+    apiService.onSessionExpired = () {
+      _avisoSesion = ApiException.mensajeSesionExpirada;
+      notifyListeners();
+    };
+  }
 
   final ApiService apiService;
   final PreferencesService preferences;
 
   bool _darkMode = true;
   bool _initialized = false;
+  String? _avisoSesion;
+
+  /// Mensaje para la pantalla de login cuando la sesión venció.
+  String? get avisoSesion => _avisoSesion;
+  void limpiarAvisoSesion() => _avisoSesion = null;
 
   bool get darkMode => _darkMode;
   bool get initialized => _initialized;
@@ -29,7 +41,7 @@ class AppController extends ChangeNotifier {
   Future<void> initialize() async {
     _darkMode = await preferences.getDarkMode();
     final savedUrl = await preferences.getApiBaseUrl();
-    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+    if (AppConfig.permiteCambiarServidor && savedUrl != null && savedUrl.trim().isNotEmpty) {
       String clean = savedUrl.trim();
       final isWebOrDesktop = kIsWeb ||
           defaultTargetPlatform == TargetPlatform.windows ||
@@ -69,6 +81,7 @@ class AppController extends ChangeNotifier {
     final user = (userAcces ?? email ?? '').trim();
     final pass = passwordAcces ?? password ?? '';
     await apiService.login(userAcces: user, passwordAcces: pass);
+    _avisoSesion = null;
     notifyListeners();
   }
 
@@ -77,7 +90,8 @@ class AppController extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    throw Exception(
+    throw const ApiException(
+      ApiErrorType.solicitudInvalida,
       'El registro de usuarios lo gestiona el administrador en el sistema web. Use sus credenciales de taller.',
     );
   }

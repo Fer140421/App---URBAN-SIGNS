@@ -6,6 +6,7 @@ import 'app.dart';
 import 'controllers/app_controller.dart';
 import 'controllers/pedidos_controller.dart';
 import 'core/config/app_config.dart';
+import 'core/router/app_router.dart';
 import 'services/api_service.dart';
 import 'services/image_service.dart';
 import 'services/location_service.dart';
@@ -24,6 +25,7 @@ Future<void> main() async {
   await appController.initialize();
 
   final pedidosController = PedidosController(apiService);
+  final router = AppRouter.crear(appController);
 
   runApp(
     MultiProvider(
@@ -34,7 +36,7 @@ Future<void> main() async {
         Provider(create: (_) => LocationService()),
         Provider(create: (_) => ImageService()),
       ],
-      child: const UrbanSignsApp(),
+      child: UrbanSignsApp(router: router),
     ),
   );
 }

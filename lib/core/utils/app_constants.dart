@@ -11,7 +11,8 @@ class AppConstants {
   // Estados del flujo operativo en Backend Urban Signs
   static const estadoPendiente = 'PENDIENTE';
   static const estadoEnProceso = 'EN_PROCESO';
-  static const estadoCompletado = 'COMPLETADO';
+  static const estadoEnTaller = 'EN_TALLER';
+  static const estadoFinalizado = 'FINALIZADO';
   static const estadoEntregado = 'ENTREGADO';
   static const estadoCancelado = 'CANCELADO';
 }

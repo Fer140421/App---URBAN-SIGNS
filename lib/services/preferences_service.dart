@@ -6,6 +6,7 @@ class PreferencesService {
   static const _darkModeKey = 'dark_mode';
   static const _apiBaseUrlKey = 'api_base_url';
   static const _authTokenKey = 'auth_token';
+  static const _refreshTokenKey = 'refresh_token';
   static const _userEmailKey = 'user_email';
   static const _userRolesKey = 'user_roles';
 
@@ -18,6 +19,9 @@ class PreferencesService {
   Future<String?> getAuthToken() => _prefs.getString(_authTokenKey);
   Future<void> setAuthToken(String token) => _prefs.setString(_authTokenKey, token);
 
+  Future<String?> getRefreshToken() => _prefs.getString(_refreshTokenKey);
+  Future<void> setRefreshToken(String token) => _prefs.setString(_refreshTokenKey, token);
+
   Future<String?> getUserEmail() => _prefs.getString(_userEmailKey);
   Future<void> setUserEmail(String email) => _prefs.setString(_userEmailKey, email);
 
@@ -26,6 +30,7 @@ class PreferencesService {
 
   Future<void> clearAuth() async {
     await _prefs.remove(_authTokenKey);
+    await _prefs.remove(_refreshTokenKey);
     await _prefs.remove(_userEmailKey);
     await _prefs.remove(_userRolesKey);
   }
