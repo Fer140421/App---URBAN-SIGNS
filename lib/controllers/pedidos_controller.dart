@@ -46,7 +46,10 @@ class PedidosController extends ChangeNotifier {
             ..addAll(todos);
         } on ApiException catch (e) {
           // Fallback a los listos para entrega solo si listPedidos requiere otros permisos
-          if (e.type != ApiErrorType.sinPermisos && e.type != ApiErrorType.solicitudInvalida) rethrow;
+          if (e.type != ApiErrorType.sinPermisos &&
+              e.type != ApiErrorType.solicitudInvalida) {
+            rethrow;
+          }
           final listos = await _api.getPedidosListosParaEntrega();
           _items
             ..clear()
@@ -70,7 +73,7 @@ class PedidosController extends ChangeNotifier {
 
   Future<Map<String, dynamic>> registrarEntrega({
     required int idPedido,
-    XFile? foto,
+    List<XFile> fotos = const [],
     double? latitud,
     double? longitud,
     String? observacion,
@@ -80,7 +83,7 @@ class PedidosController extends ChangeNotifier {
   }) async {
     final response = await _api.registrarEntrega(
       idPedido: idPedido,
-      foto: foto,
+      fotos: fotos,
       latitud: latitud,
       longitud: longitud,
       observacion: observacion,

@@ -35,7 +35,12 @@ class RegistrarEntregaSheet extends StatefulWidget {
 class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
   final _observacionCtrl = TextEditingController();
 
-  XFile? _foto;
+  /// Fotos de evidencia (como máximo [_maxFotos]).
+  static const _maxFotos = 5;
+  final List<XFile> _fotos = [];
+
+  /// Error visible dentro de la hoja (un SnackBar quedaría detrás de ella).
+  String? _error;
   Position? _posicion;
   bool _obteniendoGps = false;
   String? _gpsError;
@@ -83,49 +88,50 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
   }
 
   Future<void> _capturarFoto(ImageSource source) async {
+    final restantes = _maxFotos - _fotos.length;
+    if (restantes <= 0) return;
     final imageService = context.read<ImageService>();
     try {
-      final image = source == ImageSource.camera
-          ? await imageService.pickCamera()
-          : await imageService.pickGallery();
-
-      if (image != null && mounted) {
-        setState(() => _foto = image);
+      final nuevas = source == ImageSource.camera
+          ? [?await imageService.pickCamera()]
+          : await imageService.pickGallery(limit: restantes);
+      if (nuevas.isNotEmpty && mounted) {
+        setState(() {
+          _fotos.addAll(nuevas.take(restantes));
+          _error = null;
+        });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+        setState(
+          () => _error =
               'No se pudo abrir la cámara o la galería. Revisa los permisos de la app.',
-            ),
-          ),
         );
       }
     }
   }
 
   Future<void> _confirmarEntrega() async {
-    if (_foto == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            '⚠️ Es obligatorio tomar la fotografía de evidencia de la entrega/instalación.',
-          ),
-          backgroundColor: Colors.orange,
-        ),
+    if (_fotos.isEmpty) {
+      setState(
+        () => _error =
+            'Toma al menos una fotografía de evidencia de la entrega o instalación.',
       );
       return;
     }
 
-    setState(() => _enviando = true);
+    setState(() {
+      _enviando = true;
+      _error = null;
+    });
 
     try {
       final controller = context.read<PedidosController>();
+      final messenger = ScaffoldMessenger.of(context);
 
       await controller.registrarEntrega(
         idPedido: widget.pedido.idPedido,
-        foto: _foto,
+        fotos: List.of(_fotos),
         latitud: _posicion?.latitude,
         longitud: _posicion?.longitude,
         observacion: _observacionCtrl.text.trim().isNotEmpty
@@ -135,24 +141,19 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
       if (mounted) {
         Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(
-            content: Text(
-              '✅ ¡Entrega física con evidencia fotográfica registrada exitosamente!',
-            ),
-            backgroundColor: Color(0xFF00E676),
+            content: Text('Entrega registrada correctamente.'),
+            backgroundColor: Color(0xFF00C853),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _enviando = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ApiException.mensajeDe(e)),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        setState(() {
+          _enviando = false;
+          _error = ApiException.mensajeDe(e);
+        });
       }
     }
   }
@@ -231,7 +232,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             ),
             const SizedBox(height: 8),
 
-            if (_foto == null) ...[
+            if (_fotos.isEmpty) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -241,10 +242,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                 decoration: BoxDecoration(
                   color: const Color(0xFF1E2223),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF333A3C),
-                    style: BorderStyle.solid,
-                  ),
+                  border: Border.all(color: const Color(0xFF333A3C)),
                 ),
                 child: Column(
                   children: [
@@ -255,74 +253,38 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'Toma una fotografía del letrero instalado o entregado',
+                      'Toma una o varias fotografías del letrero instalado o entregado (máximo $_maxFotos)',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Color(0xFFD2D7D7), fontSize: 13),
                     ),
                     const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: () => _capturarFoto(ImageSource.camera),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFFFC400),
-                            foregroundColor: Colors.black,
-                          ),
-                          icon: const Icon(Icons.photo_camera, size: 18),
-                          label: const Text(
-                            'Tomar Foto',
-                            style: TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: () => _capturarFoto(ImageSource.gallery),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Color(0xFF4A5254)),
-                          ),
-                          icon: const Icon(Icons.photo_library, size: 18),
-                          label: const Text('Galería'),
-                        ),
-                      ],
-                    ),
+                    _botonesFoto(),
                   ],
                 ),
               ),
             ] else ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    SizedBox(
-                      height: 190,
-                      width: double.infinity,
-                      child: kIsWeb
-                          ? Image.network(_foto!.path, fit: BoxFit.cover)
-                          : Image.file(File(_foto!.path), fit: BoxFit.cover),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.all(10),
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => _capturarFoto(ImageSource.camera),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.black87,
-                        ),
-                        icon: const Icon(
-                          Icons.refresh,
-                          size: 16,
-                          color: Color(0xFFFFC400),
-                        ),
-                        label: const Text(
-                          'Cambiar Foto',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
-                        ),
-                      ),
-                    ),
-                  ],
+              SizedBox(
+                height: 110,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _fotos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) => _miniatura(i),
                 ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    '${_fotos.length} de $_maxFotos fotos',
+                    style: const TextStyle(
+                      color: Color(0xFFA0A7A7),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_fotos.length < _maxFotos) _botonesFoto(compacto: true),
+                ],
               ),
             ],
 
@@ -466,6 +428,41 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
             ),
             const SizedBox(height: 20),
 
+            if (_error != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Colors.redAccent.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.redAccent,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
             // Botón de Envío
             SizedBox(
               width: double.infinity,
@@ -503,6 +500,74 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _botonesFoto({bool compacto = false}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        FilledButton.icon(
+          onPressed: _enviando ? null : () => _capturarFoto(ImageSource.camera),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFFFC400),
+            foregroundColor: Colors.black,
+            visualDensity: compacto ? VisualDensity.compact : null,
+          ),
+          icon: const Icon(Icons.photo_camera, size: 18),
+          label: Text(
+            compacto ? 'Otra foto' : 'Tomar Foto',
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          ),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          onPressed: _enviando
+              ? null
+              : () => _capturarFoto(ImageSource.gallery),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFF4A5254)),
+            visualDensity: compacto ? VisualDensity.compact : null,
+          ),
+          icon: const Icon(Icons.photo_library, size: 18),
+          label: const Text('Galería'),
+        ),
+      ],
+    );
+  }
+
+  Widget _miniatura(int i) {
+    final foto = _fotos[i];
+    return Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 110,
+            height: 110,
+            child: kIsWeb
+                ? Image.network(foto.path, fit: BoxFit.cover)
+                : Image.file(File(foto.path), fit: BoxFit.cover),
+          ),
+        ),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: InkWell(
+            onTap: _enviando ? null : () => setState(() => _fotos.removeAt(i)),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: Colors.black87,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, size: 16, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

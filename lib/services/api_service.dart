@@ -312,7 +312,7 @@ class ApiService {
 
   Future<Map<String, dynamic>> registrarEntrega({
     required int idPedido,
-    XFile? foto,
+    List<XFile> fotos = const [],
     double? latitud,
     double? longitud,
     String? observacion,
@@ -331,7 +331,16 @@ class ApiService {
     }
 
     final url = Uri.parse('$baseUrl/pedidos/$idPedido/registrar-entrega');
-    final fotoBytes = foto != null ? await foto.readAsBytes() : null;
+    final archivos = <({String nombre, List<int> bytes})>[];
+    for (var i = 0; i < fotos.length; i++) {
+      final f = fotos[i];
+      archivos.add((
+        nombre: f.name.isNotEmpty
+            ? f.name
+            : 'evidencia_${idPedido}_${i + 1}.jpg',
+        bytes: await f.readAsBytes(),
+      ));
+    }
 
     // Un MultipartRequest solo se puede enviar una vez: se arma de nuevo
     // si hay que reintentar tras renovar la sesión.
@@ -352,15 +361,9 @@ class ApiService {
       if (idEmpleado != null) {
         request.fields['idEmpleado'] = idEmpleado.toString();
       }
-      if (foto != null && fotoBytes != null) {
+      for (final a in archivos) {
         request.files.add(
-          http.MultipartFile.fromBytes(
-            'foto',
-            fotoBytes,
-            filename: foto.name.isNotEmpty
-                ? foto.name
-                : 'evidencia_$idPedido.jpg',
-          ),
+          http.MultipartFile.fromBytes('foto', a.bytes, filename: a.nombre),
         );
       }
       return http.Response.fromStream(await request.send());

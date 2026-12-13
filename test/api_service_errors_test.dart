@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:urban_signs_app/core/config/app_config.dart';
 import 'package:urban_signs_app/services/api_exception.dart';
 import 'package:urban_signs_app/services/api_service.dart';
@@ -199,5 +201,24 @@ void main() {
       ) as ApiException;
       expect(error.message, 'El pedido ya fue entregado.');
     });
+  });
+
+  test('registrar entrega envía varias fotos en el campo foto', () async {
+    await prefs.setAuthToken('acceso');
+    await api.init();
+    late http.Request recibido;
+    await http.runWithClient(() => api.registrarEntrega(
+          idPedido: 7,
+          fotos: [
+            XFile.fromData(Uint8List.fromList([1, 2]), name: 'a.jpg'),
+            XFile.fromData(Uint8List.fromList([3]), name: 'b.jpg'),
+          ],
+        ), () => MockClient((req) async {
+          recibido = req;
+          return _json(200, {'success': true, 'fotoEvidencia': 'u1'});
+        }));
+    final cuerpo = latin1.decode(recibido.bodyBytes);
+    expect(RegExp('name="foto"').allMatches(cuerpo).length, 2);
+    expect(cuerpo, contains('filename='));
   });
 }
