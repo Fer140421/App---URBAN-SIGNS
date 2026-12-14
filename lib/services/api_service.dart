@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/config/app_config.dart';
@@ -363,7 +364,12 @@ class ApiService {
       }
       for (final a in archivos) {
         request.files.add(
-          http.MultipartFile.fromBytes('foto', a.bytes, filename: a.nombre),
+          http.MultipartFile.fromBytes(
+            'foto',
+            a.bytes,
+            filename: a.nombre,
+            contentType: tipoDeImagen(a.bytes),
+          ),
         );
       }
       return http.Response.fromStream(await request.send());
@@ -474,4 +480,31 @@ class ApiService {
       ),
     ];
   }
+}
+
+/// Tipo MIME de una foto según sus primeros bytes. El backend solo acepta
+/// JPEG, PNG, WEBP o GIF; image_picker entrega JPEG al comprimir.
+MediaType tipoDeImagen(List<int> b) {
+  if (b.length >= 8 &&
+      b[0] == 0x89 &&
+      b[1] == 0x50 &&
+      b[2] == 0x4E &&
+      b[3] == 0x47) {
+    return MediaType('image', 'png');
+  }
+  if (b.length >= 12 &&
+      b[0] == 0x52 &&
+      b[1] == 0x49 &&
+      b[2] == 0x46 &&
+      b[3] == 0x46 &&
+      b[8] == 0x57 &&
+      b[9] == 0x45 &&
+      b[10] == 0x42 &&
+      b[11] == 0x50) {
+    return MediaType('image', 'webp');
+  }
+  if (b.length >= 6 && b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46) {
+    return MediaType('image', 'gif');
+  }
+  return MediaType('image', 'jpeg');
 }

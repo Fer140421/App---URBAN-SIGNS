@@ -43,7 +43,11 @@ class _PrefsEnMemoria implements PreferencesService {
   Future<void> setApiBaseUrl(String url) async {}
 }
 
-http.Response _json(int status, Object body, {Map<String, String> headers = const {}}) {
+http.Response _json(
+  int status,
+  Object body, {
+  Map<String, String> headers = const {},
+}) {
   return http.Response(
     jsonEncode(body),
     status,
@@ -81,50 +85,73 @@ void main() {
   }
 
   group('login', () {
-    test('contraseña incorrecta muestra mensaje claro sin URL ni código HTTP', () async {
-      final error = await conServidor(
-        (_) async => _json(401, {'success': false, 'message': 'Credenciales inválidas', 'error': 'Bad credentials'}),
-        () => _capturar(() => api.login(userAcces: 'x@y.com', passwordAcces: 'mala')),
-      );
-      expect(error, isA<ApiException>());
-      final e = error as ApiException;
-      expect(e.type, ApiErrorType.credencialesInvalidas);
-      expect(e.message, 'Usuario o contraseña incorrectos.');
-      expect(e.message.contains('http'), isFalse);
-    });
+    test(
+      'contraseña incorrecta muestra mensaje claro sin URL ni código HTTP',
+      () async {
+        final error = await conServidor(
+          (_) async => _json(401, {
+            'success': false,
+            'message': 'Credenciales inválidas',
+            'error': 'Bad credentials',
+          }),
+          () => _capturar(
+            () => api.login(userAcces: 'x@y.com', passwordAcces: 'mala'),
+          ),
+        );
+        expect(error, isA<ApiException>());
+        final e = error as ApiException;
+        expect(e.type, ApiErrorType.credencialesInvalidas);
+        expect(e.message, 'Usuario o contraseña incorrectos.');
+        expect(e.message.contains('http'), isFalse);
+      },
+    );
 
     test('cuenta bloqueada (423) devuelve los segundos de espera', () async {
-      final error = await conServidor(
-        (_) async => _json(
-          423,
-          {
-            'message': 'Cuenta bloqueada temporalmente. Intenta nuevamente en 5 minuto(s).',
-            'code': 'ACCOUNT_TEMPORARILY_LOCKED',
-            'retryAfterSeconds': 290,
-          },
-          headers: {'retry-after': '290'},
-        ),
-        () => _capturar(() => api.login(userAcces: 'x@y.com', passwordAcces: 'mala')),
-      ) as ApiException;
+      final error =
+          await conServidor(
+                (_) async => _json(
+                  423,
+                  {
+                    'message':
+                        'Cuenta bloqueada temporalmente. Intenta nuevamente en 5 minuto(s).',
+                    'code': 'ACCOUNT_TEMPORARILY_LOCKED',
+                    'retryAfterSeconds': 290,
+                  },
+                  headers: {'retry-after': '290'},
+                ),
+                () => _capturar(
+                  () => api.login(userAcces: 'x@y.com', passwordAcces: 'mala'),
+                ),
+              )
+              as ApiException;
       expect(error.type, ApiErrorType.cuentaBloqueada);
       expect(error.retryAfterSeconds, 290);
       expect(error.message, contains('bloqueada'));
     });
 
     test('sin internet muestra mensaje de conexión', () async {
-      final error = await conServidor(
-        (_) async => throw const SocketException('Failed host lookup'),
-        () => _capturar(() => api.login(userAcces: 'x@y.com', passwordAcces: 'a')),
-      ) as ApiException;
+      final error =
+          await conServidor(
+                (_) async => throw const SocketException('Failed host lookup'),
+                () => _capturar(
+                  () => api.login(userAcces: 'x@y.com', passwordAcces: 'a'),
+                ),
+              )
+              as ApiException;
       expect(error.type, ApiErrorType.sinConexion);
       expect(error.message, ApiException.mensajeSinConexion);
     });
 
     test('error 500 no expone detalles técnicos', () async {
-      final error = await conServidor(
-        (_) async => http.Response('java.lang.NullPointerException at ...', 500),
-        () => _capturar(() => api.login(userAcces: 'x@y.com', passwordAcces: 'a')),
-      ) as ApiException;
+      final error =
+          await conServidor(
+                (_) async =>
+                    http.Response('java.lang.NullPointerException at ...', 500),
+                () => _capturar(
+                  () => api.login(userAcces: 'x@y.com', passwordAcces: 'a'),
+                ),
+              )
+              as ApiException;
       expect(error.type, ApiErrorType.servidorNoDisponible);
       expect(error.message.contains('java'), isFalse);
     });
@@ -133,9 +160,15 @@ void main() {
       await conServidor(
         (_) async => _json(
           200,
-          {'success': true, 'token': 'acceso-1', 'usuario': 'taller@x.com', 'roles': ['ROLE_TALLER']},
+          {
+            'success': true,
+            'token': 'acceso-1',
+            'usuario': 'taller@x.com',
+            'roles': ['ROLE_TALLER'],
+          },
           headers: {
-            'set-cookie': 'jwt-token=acceso-1; Max-Age=900; Path=/; HttpOnly,refresh-token=refresh-1; Max-Age=1209600; Path=/; HttpOnly',
+            'set-cookie':
+                'jwt-token=acceso-1; Max-Age=900; Path=/; HttpOnly,refresh-token=refresh-1; Max-Age=1209600; Path=/; HttpOnly',
           },
         ),
         () => api.login(userAcces: 'taller@x.com', passwordAcces: 'ok'),
@@ -156,12 +189,19 @@ void main() {
     test('token vencido se renueva solo y reintenta la petición', () async {
       final llamadas = <String>[];
       final pedidos = await conServidor((req) async {
-        llamadas.add('${req.method} ${req.url.path} ${req.headers['authorization'] ?? req.headers['cookie']}');
+        llamadas.add(
+          '${req.method} ${req.url.path} ${req.headers['authorization'] ?? req.headers['cookie']}',
+        );
         if (req.url.path == '/users/refresh') {
           expect(req.headers['cookie'], 'refresh-token=refresh-1');
-          return _json(200, {'success': true}, headers: {
-            'set-cookie': 'jwt-token=acceso-nuevo; Max-Age=900; Path=/; HttpOnly,refresh-token=refresh-2; Max-Age=1209600; Path=/; HttpOnly',
-          });
+          return _json(
+            200,
+            {'success': true},
+            headers: {
+              'set-cookie':
+                  'jwt-token=acceso-nuevo; Max-Age=900; Path=/; HttpOnly,refresh-token=refresh-2; Max-Age=1209600; Path=/; HttpOnly',
+            },
+          );
         }
         if (req.headers['authorization'] == 'Bearer acceso-nuevo') {
           return _json(200, []);
@@ -182,10 +222,12 @@ void main() {
     test('si no se puede renovar, cierra sesión y avisa', () async {
       var avisos = 0;
       api.onSessionExpired = () => avisos++;
-      final error = await conServidor(
-        (req) async => _json(401, {'error': 'Sesión expirada'}),
-        () => _capturar(() => api.getTodosLosPedidos()),
-      ) as ApiException;
+      final error =
+          await conServidor(
+                (req) async => _json(401, {'error': 'Sesión expirada'}),
+                () => _capturar(() => api.getTodosLosPedidos()),
+              )
+              as ApiException;
 
       expect(error.type, ApiErrorType.sesionExpirada);
       expect(error.message, ApiException.mensajeSesionExpirada);
@@ -195,10 +237,13 @@ void main() {
     });
 
     test('error de negocio del backend se muestra tal cual', () async {
-      final error = await conServidor(
-        (req) async => _json(400, {'message': 'El pedido ya fue entregado.'}),
-        () => _capturar(() => api.getDetallePedido(5)),
-      ) as ApiException;
+      final error =
+          await conServidor(
+                (req) async =>
+                    _json(400, {'message': 'El pedido ya fue entregado.'}),
+                () => _capturar(() => api.getDetallePedido(5)),
+              )
+              as ApiException;
       expect(error.message, 'El pedido ya fue entregado.');
     });
   });
@@ -207,18 +252,22 @@ void main() {
     await prefs.setAuthToken('acceso');
     await api.init();
     late http.Request recibido;
-    await http.runWithClient(() => api.registrarEntrega(
-          idPedido: 7,
-          fotos: [
-            XFile.fromData(Uint8List.fromList([1, 2]), name: 'a.jpg'),
-            XFile.fromData(Uint8List.fromList([3]), name: 'b.jpg'),
-          ],
-        ), () => MockClient((req) async {
-          recibido = req;
-          return _json(200, {'success': true, 'fotoEvidencia': 'u1'});
-        }));
+    await http.runWithClient(
+      () => api.registrarEntrega(
+        idPedido: 7,
+        fotos: [
+          XFile.fromData(Uint8List.fromList([1, 2]), name: 'a.jpg'),
+          XFile.fromData(Uint8List.fromList([3]), name: 'b.jpg'),
+        ],
+      ),
+      () => MockClient((req) async {
+        recibido = req;
+        return _json(200, {'success': true, 'fotoEvidencia': 'u1'});
+      }),
+    );
     final cuerpo = latin1.decode(recibido.bodyBytes);
     expect(RegExp('name="foto"').allMatches(cuerpo).length, 2);
     expect(cuerpo, contains('filename='));
+    expect(cuerpo, contains('content-type: image/jpeg'));
   });
 }
