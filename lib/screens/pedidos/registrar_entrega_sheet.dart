@@ -41,9 +41,9 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
   /// Error visible dentro de la hoja (un SnackBar quedaría detrás de ella).
   String? _error;
+  /// Ubicación tomada en segundo plano al abrir la hoja; no se muestra al
+  /// operario y, si falla, la entrega se registra sin coordenadas.
   Position? _posicion;
-  bool _obteniendoGps = false;
-  String? _gpsError;
 
   bool _enviando = false;
 
@@ -60,30 +60,11 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
   }
 
   Future<void> _obtenerUbicacion() async {
-    setState(() {
-      _obteniendoGps = true;
-      _gpsError = null;
-    });
-
     try {
-      final locService = context.read<LocationService>();
-      final pos = await locService.currentPosition();
-      if (mounted) {
-        setState(() {
-          _posicion = pos;
-          _obteniendoGps = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _gpsError = e
-              .toString()
-              .replaceAll('Exception: ', '')
-              .replaceAll('StateError: ', '');
-          _obteniendoGps = false;
-        });
-      }
+      final pos = await context.read<LocationService>().currentPosition();
+      if (mounted) setState(() => _posicion = pos);
+    } catch (_) {
+      // Sin GPS o sin permiso: la entrega se registra igual, sin coordenadas.
     }
   }
 
@@ -290,92 +271,7 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
 
             const SizedBox(height: 16),
 
-            // 2. Georreferenciación GPS
-            const Text(
-              '2. UBICACIÓN GPS DEL MONTAJE',
-              style: TextStyle(
-                color: Color(0xFFA0A7A7),
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.5,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E2223),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF2E3537)),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _posicion != null
-                        ? Icons.my_location
-                        : Icons.location_searching,
-                    color: _posicion != null
-                        ? const Color(0xFF00E676)
-                        : const Color(0xFFFFC400),
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (_obteniendoGps) ...[
-                          const Text(
-                            'Detectando coordenadas satelitales...',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ] else if (_posicion != null) ...[
-                          Text(
-                            'Lat: ${_posicion!.latitude.toStringAsFixed(6)}, Lng: ${_posicion!.longitude.toStringAsFixed(6)}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                          const Text(
-                            'Ubicación capturada con éxito',
-                            style: TextStyle(
-                              color: Color(0xFF00E676),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ] else ...[
-                          Text(
-                            _gpsError ?? 'Sin coordenadas GPS',
-                            style: const TextStyle(
-                              color: Colors.orange,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _obteniendoGps ? null : _obtenerUbicacion,
-                    icon: const Icon(
-                      Icons.refresh,
-                      size: 20,
-                      color: Color(0xFFFFC400),
-                    ),
-                    tooltip: 'Recalcular GPS',
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // 3. Aviso de pago pendiente (sin montos: el cobro lo gestiona oficina)
+            // 2. Aviso de pago pendiente (sin montos: el cobro lo gestiona oficina)
             if (widget.pedido.tieneSaldoPendiente) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -406,9 +302,9 @@ class _RegistrarEntregaSheetState extends State<RegistrarEntregaSheet> {
               const SizedBox(height: 16),
             ],
 
-            // 4. Observaciones
+            // 3. Observaciones
             const Text(
-              '3. OBSERVACIONES DEL MONTAJE (OPCIONAL)',
+              '2. OBSERVACIONES DEL MONTAJE (OPCIONAL)',
               style: TextStyle(
                 color: Color(0xFFA0A7A7),
                 fontSize: 11,
